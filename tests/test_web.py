@@ -15,7 +15,8 @@ from innodigym.web import WebApp, line_for
 from innodigym.workout import Console, Display, FakeMachine, Session
 
 PROGRAM = {"start_date": dt.date(2026, 10, 12), "step_kg": 2, "rest_seconds": 60, "max_kg": 50,
-           "use_eccentric_mode": True, "eccentric_kg_factor": 1.0}
+           "use_eccentric_mode": True, "eccentric_kg_factor": 1.0,
+           "callouts": {"eccentric": {"title": "Eccentric set", "cue": "Up fast, 3 seconds down"}}}
 PLAN = {"name": "Lift T: Test", "exercises": [
     {"name": "Seated row", "sets": 2, "reps": [2, 3], "weight_kg": 10},
     {"name": "Bar curls", "sets": 1, "reps": [2, 3], "weight_kg": 8, "eccentric_last_set": True},
@@ -122,6 +123,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             state = self.display.state
             self.assertEqual(state["title"], "Monday · Test")
             self.assertEqual((state["set"]["number"], state["set"]["of"], state["set"]["kg"]), (1, 2, 10))
+            self.assertIsNone(state["set"]["callout"])  # a standard set has no reminder
             self.assertEqual(state["exercise"]["index"], 1)
 
             await self.do_set(2)
@@ -138,6 +140,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             state = self.display.state
             self.assertEqual(state["set"]["mode"], "eccentric")
             self.assertEqual(state["set"]["eccentric"], {"up": 4.0, "down": 8})
+            self.assertEqual(state["set"]["callout"], {"title": "Eccentric set", "cue": "Up fast, 3 seconds down"})
             self.assertIn("Next time", state["summary"][0]["lines"][0])
 
             await self.do_set(1)

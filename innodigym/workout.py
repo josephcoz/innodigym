@@ -391,6 +391,8 @@ class Session:
             self.show(None, reps=NO_REPS, set={
                 **label, "kg": sent, "working_kg": kg, "mode": mode, "slow": slow,
                 "eccentric": {"up": sent / 2, "down": sent} if eccentric else None,
+                # A reminder beside the rep count for any set that is not in standard mode.
+                "callout": self.program.get("callouts", {}).get(mode) if mode != "standard" else None,
                 "target": [low, high], "per_side": per_side, "effort": effort_text(self.week),
             })
             command = await self._wait_for_load(lines, announce_rest)

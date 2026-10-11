@@ -98,6 +98,13 @@ class Plans(unittest.TestCase):
                     for picture in index[name]["images"]:
                         self.assertTrue((ROOT / "pictures" / picture).exists(), picture)
 
+    def test_every_non_standard_mode_has_a_callout(self):
+        from innodigym.device import MODES
+        callouts = load_yaml("program")["callouts"]
+        for mode in MODES:
+            if mode != "standard":
+                self.assertTrue(callouts[mode]["title"] and callouts[mode]["cue"], mode)
+
     def test_superset_splits_into_two_movements(self):
         superset = load_yaml("lift_c")["exercises"][3]
         self.assertEqual(movements(superset), ["Curl + overhead triceps extension superset: Curl",

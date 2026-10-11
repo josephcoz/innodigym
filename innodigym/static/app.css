@@ -41,7 +41,18 @@ h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 44px; 
 .progress .current { background: var(--accent); }
 
 .body { display: grid; grid-template-columns: minmax(0, 1fr) 448px; gap: 56px; height: 640px; }
-.score { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.score { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+/* Non-standard set reminder. Out of the flow, so the big number does not move when it goes. */
+.callout { position: absolute; left: 108px; top: -6px; padding: 10px 20px 12px; display: flex; flex-direction: column;
+           gap: 2px; background: var(--accent); color: var(--ground); animation: callout-pulse 0.75s ease-out infinite; }
+.callout-title { font-family: var(--display); font-weight: 700; font-size: 46px; line-height: 1;
+                 text-transform: uppercase; letter-spacing: 0.02em; }
+.callout-cue { font-size: 24px; font-weight: 600; }
+@keyframes callout-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 20px color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .callout { animation: none; } }
 /* The photo takes whatever height the text above it leaves, so a long cue never runs into it. */
 .detail { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
 

@@ -23,3 +23,10 @@ schedule:
 
 # Port for the local workout page (falls back to a free one if taken).
 port: 8765
+
+# Callout shown beside the rep count for any set that is not in standard mode, until the third
+# rep. Wording approved by Joe on 2026-10-10. Only eccentric is used by the plans so far.
+callouts:
+  eccentric: {title: Eccentric set, cue: "Up fast, 3 seconds down"}
+  chain: {title: Chain set, cue: "Drive hard through the finish"}
+  speed: {title: Speed set, cue: "Explode on every rep"}

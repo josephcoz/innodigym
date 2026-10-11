@@ -4,6 +4,7 @@
 const token = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
 const FINAL = new Set(["done", "stopped", "error"]);
+const CALLOUT_REPS = 3; // by the third rep you know what kind of set it is
 let state = {};
 let frame = 0; // which of the two photos is showing
 let fixing = false;
@@ -96,6 +97,15 @@ function renderScore() {
     if (set.last && set.of > 1) setText += " · last set";
   }
   $("set-text").textContent = setText;
+
+  // Shown from the moment the weight is set until the third rep.
+  const callout = set && set.callout;
+  const active = ["ready", "rest", "blocked", "loaded"].includes(phase);
+  $("callout").hidden = !callout || !active || (phase === "loaded" && reps.count >= CALLOUT_REPS);
+  if (callout) {
+    $("callout-title").textContent = callout.title;
+    $("callout-cue").textContent = callout.cue;
+  }
 
   $("aim").hidden = !set || resting;
   if (set) {
