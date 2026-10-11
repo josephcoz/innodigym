@@ -28,6 +28,8 @@ def line_for(action, value, phase: str | None, dry_run: bool, asking: str | None
         return f"reps {value}"
     if action == "skip_exercise":
         return "s"
+    if action == "end_set" and phase in ("ready", "rest", "paused"):
+        return "e"  # logs the set with the reps so far; the machine is unloaded in all three
     if action == "skip_rest":
         return "rest"
     if action == "quit":

@@ -12,6 +12,7 @@ import math
 import os
 import pathlib
 import sys
+from dataclasses import dataclass
 
 import yaml
 from bleak.exc import BleakError
@@ -60,6 +61,11 @@ def effort_text(week: int) -> str:
 
 def verdict_for(reps: int, low: int, high: int) -> str:
     return "top of the range" if reps >= high else "in the range" if reps >= low else "under the range"
+
+
+def early_text(reps: int) -> str:
+    """How a set closed with End set here is described: not done at all, or cut short."""
+    return "skipped" if reps == 0 else "ended early"
 
 
 def counted_reps(left: int, right: int, per_side: bool) -> int:
@@ -139,8 +145,9 @@ class PoseTracker:
 
 
 def expected_travel(history: list[dict], movement: str) -> int | None:
-    """How far the cable moved the last time this movement was logged."""
-    travels = [row["travel"] for row in history if row["exercise"] == movement and row.get("travel")]
+    """How far the cable moved the last time this movement was logged (a set cut short does not say)."""
+    travels = [row["travel"] for row in history
+               if row["exercise"] == movement and row.get("travel") and not row.get("ended_early")]
     return travels[-1] if travels else None
 
 
@@ -160,14 +167,17 @@ def read_history(path: pathlib.Path = LOG) -> list[dict]:
 
 
 def next_kg(history: list[dict], movement: str, step_kg: int) -> int | None:
-    """Weight for the next session: last time's, plus a step if every planned set hit the top."""
+    """Weight for the next session: last time's, plus a step if every planned set hit the top.
+
+    A set closed with End set here never counts as hitting the top, whatever reps it shows.
+    """
     rows = [row for row in history if row["exercise"] == movement]
     if not rows:
         return None
     latest = [row for row in rows if row["date"] == max(row["date"] for row in rows)]
     kg = latest[-1]["kg"]
     done_all = len(latest) >= latest[-1]["sets_planned"]
-    if done_all and all(row["reps"] >= row["target"][1] for row in latest):
+    if done_all and all(row["reps"] >= row["target"][1] and not row.get("ended_early") for row in latest):
         return kg + step_kg
     return kg
 
@@ -307,6 +317,18 @@ class FakeMachine:
 NO_REPS = {"count": 0, "left": 0, "right": 0, "top": False}
 
 
+@dataclass
+class SetResult:
+    """How one set on the machine went. kg is the working weight, which may have been changed."""
+
+    kg: int
+    mode: str
+    left: int = 0
+    right: int = 0
+    travel: int = 0
+    ended_early: bool = False  # closed with End set here, before the low end of the rep range
+
+
 class Session:
     def __init__(self, machine, console: Console, display: Display, key: str, plan: dict, program: dict,
                  today: dt.date, log_path: pathlib.Path = LOG, force_kg: int | None = None):
@@ -356,8 +378,9 @@ class Session:
     def _command(self, resting: bool = False) -> tuple | None:
         """The next thing typed or clicked, as (word, value), or None.
 
-        Keyboard: a number changes the weight (or corrects the last reps while resting), s skips
-        the exercise, Enter skips the rest. The page sends "kg 28", "reps 9", "rest", "s".
+        Keyboard: a number changes the weight (or corrects the last reps while resting), e ends
+        the set here, s skips the exercise, Enter skips the rest. The page sends "kg 28",
+        "reps 9", "rest", "e", "s".
         In --dry-run, Enter or "button" presses the simulated handle button.
         """
         line = self.console.pending()
@@ -371,6 +394,8 @@ class Session:
             return ("rest", None)
         if line == "s":
             return ("skip", None)
+        if line == "e":
+            return ("end", None)
         word, _, value = line.partition(" ")
         if word in ("kg", "reps") and value.isdigit():
             return (word, int(value))
@@ -404,7 +429,9 @@ class Session:
             if command and command[0] == "reps":
                 if self._unsaved:
                     self._unsaved["reps"] = command[1]
-                    self._logged[-1].update(reps=command[1], verdict=verdict_for(command[1], *self._unsaved["target"]))
+                    verdict = (early_text(command[1]) if self._unsaved.get("ended_early")
+                               else verdict_for(command[1], *self._unsaved["target"]))
+                    self._logged[-1].update(reps=command[1], verdict=verdict)
                     self.show(f"    Logged as {command[1]} reps.", logged=list(self._logged))
             elif command and command[0] == "rest":
                 self._rest_end = loop.time()
@@ -425,13 +452,29 @@ class Session:
             self._command()
             await asyncio.sleep(POLL_SECONDS)
 
+    async def _wait_for_regrip(self, count: int, low: int):
+        """The machine was unloaded short of the rep range, which may be a slip rather than the end.
+
+        Returns the telemetry frame once it is loaded again, or None if the set is ended here.
+        """
+        self.show(f"    Paused at {count} rep{'' if count == 1 else 's'}, under {low}. Re-grip, then press the "
+                  "handle button to carry on (e = end the set here, q = quit)", phase="paused")
+        while True:
+            frame = await self.machine.telemetry()
+            if any(frame.loaded):
+                return frame
+            command = self._command()  # the weight stays as it is until the set is over
+            if command and command[0] == "end":
+                return None
+            await asyncio.sleep(POLL_SECONDS)
+
     async def _run_set(self, label: dict, kg: int, slow: bool, per_side: bool, target: tuple[int, int],
-                       rest: int):
-        """Run one set. Returns (kg, mode, left reps, right reps), or None to skip the exercise.
+                       rest: int) -> SetResult | None:
+        """Run one set. Returns how it went, or None to skip the exercise.
 
         kg is the working weight that gets logged; an eccentric set may send a scaled number.
         The weight is set first, while unloaded, so pressing the handle button during the rest
-        starts the set.
+        starts the set. Unloading short of the rep range pauses the set instead of ending it.
         """
         low, high = target
         self._rest_end = asyncio.get_running_loop().time() + rest
@@ -458,7 +501,7 @@ class Session:
             lines.append(f"  {label['text']}  {sent} kg · aim for {reps_text(low, high)} reps"
                          + (" each side" if per_side else "") + f", {effort_text(self.week)} (not to failure)")
             lines.append("    Press the handle button to load when ready "
-                         "(number = change weight, s = skip exercise, q = quit)")
+                         "(number = change weight, e = end this set here, s = skip exercise, q = quit)")
             self.show(None, reps=NO_REPS, timer=None, set={
                 **label, "timed": False, "kg": sent, "working_kg": kg, "mode": mode, "slow": slow,
                 "eccentric": {"up": sent / 2, "down": sent} if eccentric else None,
@@ -474,32 +517,48 @@ class Session:
                 kg = command[1]
             elif command[0] == "skip":
                 return None
+            elif command[0] == "end":
+                return SetResult(kg, mode, ended_early=True)  # not doing this set
         frame = await self.machine.telemetry()
-        start, left, right, shown = frame.reps, 0, 0, None
+        start, carried, left, right, shown = frame.reps, (0, 0), 0, 0, None
         # The photo follows the cable: start pose first, then whichever end the cable is nearer.
         poses = label.get("poses")
         tracker = PoseTracker(poses["start"], expected_travel(self.history, label["movement"])) if poses else None
         pose = tracker.update(max(frame.position)) if tracker else None
         self.show("    Loaded. Press the handle button again when the set is done.",
                   phase="loaded", rest=None, reps={**NO_REPS, "pose": pose})
-        while any(frame.loaded):
-            self._command()  # q quits; anything else is ignored while under load
-            await asyncio.sleep(POLL_SECONDS)
-            frame = await self.machine.telemetry()
-            left, right = frame.reps[0] - start[0], frame.reps[1] - start[1]
-            now = tracker.update(max(frame.position), rep_counted=left + right > 0) if tracker else None
-            if (left, right) == shown and now == pose:
-                continue
+        ended_early = False
+        while True:
+            while any(frame.loaded):
+                self._command()  # q quits; anything else is ignored while under load
+                await asyncio.sleep(POLL_SECONDS)
+                frame = await self.machine.telemetry()
+                # Never backwards, so the count holds even if the machine's total were to restart.
+                left = max(left, carried[0] + frame.reps[0] - start[0])
+                right = max(right, carried[1] + frame.reps[1] - start[1])
+                now = tracker.update(max(frame.position), rep_counted=left + right > 0) if tracker else None
+                if (left, right) == shown and now == pose:
+                    continue
+                count = counted_reps(left, right, per_side)
+                text = None
+                if (left, right) != shown:
+                    shown = (left, right)
+                    tally = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
+                    goal = "  ← top of the range, that's the set" if count >= high else ""
+                    text = f"    reps: {tally} of {reps_text(low, high)}{goal}"
+                pose = now
+                self.show(text, reps={"count": count, "left": left, "right": right, "top": count >= high, "pose": pose})
             count = counted_reps(left, right, per_side)
-            text = None
-            if (left, right) != shown:
-                shown = (left, right)
-                tally = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
-                goal = "  ← top of the range, that's the set" if count >= high else ""
-                text = f"    reps: {tally} of {reps_text(low, high)}{goal}"
-            pose = now
-            self.show(text, reps={"count": count, "left": left, "right": right, "top": count >= high, "pose": pose})
-        return kg, mode, left, right, tracker.travel if tracker else 0
+            if count >= low:
+                break
+            frame = await self._wait_for_regrip(count, low)
+            if frame is None:
+                ended_early = True
+                break
+            # Count on from where it was, whatever the machine's own total did across the unload.
+            carried, start = (left, right), frame.reps
+            self.show("    Loaded again. Carry on.", phase="loaded")
+        return SetResult(kg, mode, left, right, tracker.travel if tracker else 0, ended_early)
 
     async def _back_to_standard(self) -> None:
         """Don't leave the machine in eccentric mode for whoever uses the knob next."""
@@ -536,7 +595,8 @@ class Session:
         per_side = exercise.get("per_side", False)
         self._logged = [
             {"set": row["set"], "part": row["exercise"].split(": ")[1] if len(names) > 1 else None,
-             "reps": row["reps"], "kg": row["kg"], "verdict": ""}
+             "reps": row["reps"], "kg": row["kg"], "ended_early": row.get("ended_early", False),
+             "verdict": early_text(row["reps"]) if row.get("ended_early") else ""}
             for row in self.history
             if row["date"] == self.today.isoformat() and row["exercise"] in names]
         self.show(f"\n{exercise['name']}: {sets} × {reps_text(low, high)}" + (" each side" if per_side else "")
@@ -553,6 +613,7 @@ class Session:
         skipped, rest = False, 0
         for number in range(done + 1, sets + 1):
             last = number == sets
+            worked = False
             slow = last and exercise.get("eccentric_last_set", False)
             for name in names:
                 part = name.split(": ")[1] if len(names) > 1 else None
@@ -565,25 +626,29 @@ class Session:
                     skipped = True
                     break
                 self._save()
-                weights[name], mode, left, right, travel = result
-                reps = counted_reps(left, right, per_side)
+                weights[name] = result.kg
+                reps = counted_reps(result.left, result.right, per_side)
+                worked = worked or reps > 0
                 self._unsaved = {
                     "date": self.today.isoformat(), "key": self.key,
                     "session": self.plan["name"], "exercise": name,
                     "set": number, "sets_planned": sets, "kg": weights[name],
-                    "mode": mode,
-                    "reps": reps, "reps_left": left, "reps_right": right, "target": [low, high],
-                    "travel": travel,
+                    "mode": result.mode,
+                    "reps": reps, "reps_left": result.left, "reps_right": result.right, "target": [low, high],
+                    "travel": result.travel,
                 }
-                verdict = verdict_for(reps, low, high)
+                if result.ended_early:
+                    self._unsaved["ended_early"] = True
+                verdict = early_text(reps) if result.ended_early else verdict_for(reps, low, high)
                 self._logged.append({"set": number, "part": part, "reps": reps, "kg": weights[name],
-                                     "verdict": verdict})
+                                     "ended_early": result.ended_early, "verdict": verdict})
                 hint = "" if reps >= low else "; type a lighter weight at the next prompt if it was a grind"
-                self.show(f"    Logged {reps} reps at {weights[name]} kg ({verdict}{hint}).",
+                self.show("    Set skipped." if result.ended_early and not reps
+                          else f"    Logged {reps} reps at {weights[name]} kg ({verdict}{hint}).",
                           logged=list(self._logged))
             if skipped:
                 break
-            rest = 0 if last else self.program["rest_seconds"]
+            rest = self.program["rest_seconds"] if worked and not last else 0  # nothing to rest from
         self._save()
         if skipped:
             self._remember_skip(exercise)

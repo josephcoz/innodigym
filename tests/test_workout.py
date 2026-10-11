@@ -1,8 +1,8 @@
 import datetime as dt
 import unittest
 
-from innodigym.workout import (PoseTracker, counted_reps, effort_text, load_yaml, movements, next_kg, plan_for_today,
-                               reps_text, sets_done_today, sets_for, started_today, week_number)
+from innodigym.workout import (PoseTracker, counted_reps, effort_text, expected_travel, load_yaml, movements, next_kg,
+                               plan_for_today, reps_text, sets_done_today, sets_for, started_today, week_number)
 
 
 def row(date, exercise, number, kg, reps, sets_planned=3, target=(8, 12)):
@@ -30,6 +30,25 @@ class Progression(unittest.TestCase):
         history = [row("2026-10-12", "Seated row", n, 30, 12) for n in (1, 2, 3)]
         history += [row("2026-10-14", "Seated row", n, 32, 9) for n in (1, 2, 3)]
         self.assertEqual(next_kg(history, "Seated row", 2), 32)
+
+
+class EndedEarly(unittest.TestCase):
+    """A set closed with End set here is logged and counted, but proves nothing about the weight."""
+
+    def test_it_never_steps_the_weight_up(self):
+        history = [row("2026-10-12", "Seated row", n, 30, 12) for n in (1, 2, 3)]
+        history[1]["ended_early"] = True  # ended at 5, then the reps were corrected to 12
+        self.assertEqual(next_kg(history, "Seated row", 2), 30)
+
+    def test_it_counts_as_a_set_done(self):
+        history = [dict(row("2026-10-12", "Seated row", n, 30, 0), ended_early=True) for n in (1, 2)]
+        self.assertEqual(sets_done_today(history, "Seated row", dt.date(2026, 10, 12)), 2)
+        self.assertEqual(next_kg(history, "Seated row", 2), 30)
+
+    def test_its_cable_travel_is_not_a_range_of_motion(self):
+        history = [dict(row("2026-10-12", "Seated row", 1, 30, 12), travel=400),
+                   dict(row("2026-10-12", "Seated row", 2, 30, 3), travel=90, ended_early=True)]
+        self.assertEqual(expected_travel(history, "Seated row"), 400)
 
 
 class Schedule(unittest.TestCase):

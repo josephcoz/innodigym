@@ -78,7 +78,7 @@ function showPhoto() {
   if (poses && state.phase === "loaded") {
     file = poses[(state.reps && state.reps.pose) || poses.start];
   } else if (poses) {
-    tagged = file === poses[poses.start] && ["ready", "rest", "blocked"].includes(state.phase);
+    tagged = file === poses[poses.start] && ["ready", "rest", "blocked", "paused"].includes(state.phase);
   }
   const photo = $("photo");
   const src = `/pictures/${file}`;
@@ -107,9 +107,11 @@ function renderScore() {
   const timed = Boolean(set && set.timed);
   const resting = phase === "rest" && state.rest;
   const running = phase === "timed" && state.timer;
+  const paused = phase === "paused"; // unloaded short of the range: the count stays up
+  const counting = phase === "loaded" || paused;
   const big = $("big");
 
-  $("score-label").textContent = resting ? "Rest" : timed ? (running ? "Time" : "Round") : "Reps";
+  $("score-label").textContent = resting ? "Rest" : timed ? (running ? "Time" : "Round") : paused ? "Paused" : "Reps";
   big.className = "big";
   if (resting) {
     big.textContent = clock(state.rest.remaining);
@@ -119,8 +121,9 @@ function renderScore() {
     big.classList.add("rest");
     if (!running) big.classList.add("idle");
   } else {
-    big.textContent = phase === "loaded" ? reps.count : 0;
-    if (phase !== "loaded") big.classList.add("idle");
+    big.textContent = counting ? reps.count : 0;
+    if (!counting) big.classList.add("idle");
+    else if (paused) big.classList.add("paused");
     else if (reps.top) big.classList.add("top");
   }
 
@@ -135,8 +138,8 @@ function renderScore() {
 
   // Shown from the moment the weight is set until the third rep.
   const callout = set && set.callout;
-  const active = ["ready", "rest", "blocked", "loaded"].includes(phase);
-  $("callout").hidden = !callout || !active || (phase === "loaded" && reps.count >= CALLOUT_REPS);
+  const active = ["ready", "rest", "blocked", "loaded", "paused"].includes(phase);
+  $("callout").hidden = !callout || !active || (counting && reps.count >= CALLOUT_REPS);
   if (callout) {
     $("callout-title").textContent = callout.title;
     $("callout-cue").textContent = callout.cue;
@@ -149,7 +152,7 @@ function renderScore() {
     $("aim-word").textContent = "aim for";
     $("aim-range").textContent = range(set.target);
     $("aim-side").textContent = set.per_side
-      ? phase === "loaded" ? `L ${reps.left} · R ${reps.right}` : "each side"
+      ? counting ? `L ${reps.left} · R ${reps.right}` : "each side"
       : "";
   } else if (beat) {
     $("aim-word").textContent = "last time";
@@ -162,7 +165,7 @@ function renderScore() {
   if (set && set.target) {
     const [low, high] = set.target;
     const last = logged[logged.length - 1];
-    const filled = phase === "loaded" ? reps.count : resting && last ? last.reps : 0;
+    const filled = counting ? reps.count : resting && last ? last.reps : 0;
     track.className = `track${filled >= high ? " top" : ""}`;
     track.setAttribute("aria-label", `${plural(filled, "rep")}; the target is ${range(set.target)}`);
     track.replaceChildren(...Array.from({ length: high }, (_, i) =>
@@ -172,17 +175,23 @@ function renderScore() {
     track.removeAttribute("aria-label");
   }
 
-  const describe = (row) => (row.kg === null
-    ? `Round ${row.set}: ${plural(row.reps, "rep")}`
-    : `Set ${row.set}${row.part ? ` ${row.part}` : ""}: ${plural(row.reps, "rep")} at ${row.kg} kg`);
+  // A set closed with End set here reads "skipped" at no reps, "ended early" otherwise.
+  const skipped = (row) => Boolean(row.ended_early) && row.reps === 0;
+  const describe = (row) => {
+    if (row.kg === null) return `Round ${row.set}: ${plural(row.reps, "rep")}`;
+    const name = `Set ${row.set}${row.part ? ` ${row.part}` : ""}`;
+    if (skipped(row)) return `${name}: skipped`;
+    return `${name}: ${plural(row.reps, "rep")} at ${row.kg} kg${row.ended_early ? ", ended early" : ""}`;
+  };
   const history = $("history");
   history.replaceChildren();
   const summary = state.summary || [];
   if (resting && logged.length) {
     const last = logged[logged.length - 1];
-    history.append(element("strong", `Logged ${plural(last.reps, "rep")}${last.kg === null ? "" : ` at ${last.kg} kg`}`));
+    history.append(element("strong", skipped(last) ? `Set ${last.set} skipped`
+      : `Logged ${plural(last.reps, "rep")}${last.kg === null ? "" : ` at ${last.kg} kg`}`));
     const earlier = logged.slice(0, -1).map((row) => `${row.kg === null ? "Round" : "Set"} ${row.set}: ${row.reps}`).join(" · ");
-    history.append([capital(last.verdict), earlier].filter(Boolean).join(" · "));
+    history.append([skipped(last) ? "" : capital(last.verdict), earlier].filter(Boolean).join(" · "));
   } else if (logged.length) {
     history.textContent = logged.map(describe).join(" · ");
   } else if (summary.length && phase !== "done") {
@@ -240,6 +249,7 @@ function renderFooter() {
   const { phase, set } = state;
   const timed = Boolean(set && set.timed);
   const top = state.reps && state.reps.top;
+  const count = state.reps ? state.reps.count : 0;
   const text = {
     starting: "Starting",
     connecting: "Looking for the machine",
@@ -250,6 +260,7 @@ function renderFooter() {
                 : "Resting. The handle button starts the next set.",
     loaded: top ? "Top of the range. Press the handle button to finish the set."
                 : "Loaded. Press the handle button again when the set is done.",
+    paused: set && set.target ? `Paused at ${count} of ${range(set.target)}. Re-grip, then press the handle button to carry on.` : "",
     blocked: "The machine is loaded. Unload it with the handle button to continue.",
     timed_ready: "Press Start when you are ready.",
     timed: "Go. As many good reps as you can.",
@@ -258,9 +269,10 @@ function renderFooter() {
   $("status").textContent = text;
   $("dots").hidden = phase !== "starting" && phase !== "connecting"; // still waiting: animated dots
   $("dot").className = `dot${phase === "loaded" || phase === "timed" ? " on" : ""}`;
-  const active = ["ready", "rest", "loaded", "blocked"].includes(phase) && !timed;
+  const active = ["ready", "rest", "loaded", "blocked", "paused"].includes(phase) && !timed;
   $("sim-button").hidden = !(state.dry_run && active);
   $("start-timer").hidden = !(timed && (phase === "timed_ready" || phase === "rest"));
+  $("end-set").hidden = timed || !["ready", "rest", "paused"].includes(phase);
   $("skip-exercise").hidden = !["ready", "rest", "timed_ready"].includes(phase);
   $("end").hidden = FINAL.has(phase);
 }
@@ -337,6 +349,7 @@ $("kg-down").addEventListener("click", () => state.set && send("weight", state.s
 $("kg-up").addEventListener("click", () => state.set && send("weight", state.set.working_kg + 1));
 $("skip-rest").addEventListener("click", () => send("skip_rest"));
 $("skip-exercise").addEventListener("click", () => send("skip_exercise"));
+$("end-set").addEventListener("click", () => send("end_set"));
 $("sim-button").addEventListener("click", () => send("button"));
 $("start-timer").addEventListener("click", () => send("start_timer"));
 $("fix-reps").addEventListener("click", () => {

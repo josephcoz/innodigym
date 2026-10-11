@@ -34,8 +34,14 @@ token so no other page can send it commands.
 For each set the app sets the weight and waits. You press the handle button to load, it counts
 reps from the machine, and the set ends when you press the button again. The rest countdown is
 advisory: pressing the handle button starts the next set whenever you are ready. The page can
-change the weight (never while loaded), skip an exercise, skip the rest, correct the reps just
-logged and end the session.
+change the weight (never while loaded), end a set, skip an exercise, skip the rest, correct the
+reps just logged and end the session.
+
+Unloading before the low end of the rep range does not end the set, since that is usually a
+slipped grip or a stray press. The set pauses with the count kept: press the handle button again
+to carry on from the same number, or **End set here** (`e` in the terminal) to log the reps you
+got. End set here also works before a set starts, which logs it as skipped. Either way the set is
+marked `ended_early` in the log and never counts toward raising the weight.
 
 An exercise with `timed_seconds` in its plan is done off the machine: press Start (or Enter in the
 terminal), work against the countdown, then type the reps you got. The page shows last session's

@@ -44,6 +44,12 @@ class Actions(unittest.TestCase):
     def test_simulated_button_only_in_dry_run(self):
         self.assertEqual(line_for("button", None, "ready", True), "button")
 
+    def test_end_set_here_needs_the_machine_unloaded(self):
+        for phase in ("ready", "rest", "paused"):
+            self.assertEqual(line_for("end_set", None, phase, False), "e", phase)
+        for phase in ("loaded", "blocked", "timed", "timed_ready", "ask", "done"):
+            self.assertIsNone(line_for("end_set", None, phase, False), phase)
+
     def test_timed_rounds(self):
         self.assertEqual(line_for("start_timer", None, "timed_ready", False), "start")
         self.assertEqual(line_for("start_timer", None, "rest", False), "start")
@@ -96,6 +102,15 @@ class Requests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/")).status, 200)
         self.assertEqual((await self.client.get("/static/app.js")).status, 200)
         self.assertEqual((await self.client.get("/pictures/index.json")).status, 200)
+
+
+class RestartingMachine(FakeMachine):
+    """A machine whose rep total starts again from zero each time it is loaded."""
+
+    def press_button(self) -> None:
+        super().press_button()
+        if self._loaded:
+            self._reps = 0
 
 
 class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
@@ -153,7 +168,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state["set"]["callout"], {"title": "Eccentric set", "cue": "Up fast, 3 seconds down"})
             self.assertIn("Next time", state["summary"][0]["lines"][0])
 
-            await self.do_set(1)
+            await self.do_set(2)
             await asyncio.wait_for(run, 3)
         self.assertEqual(self.display.state["phase"], "done")
         rows = [json.loads(line) for line in self.log.read_text().splitlines()]
@@ -189,6 +204,69 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             run = asyncio.create_task(self.session().run())
             await self.until(lambda s: s.get("phase") == "ready")
             self.assertEqual(self.display.state["exercise"]["name"], "Bar curls")  # the skip was remembered
+            run.cancel()
+
+    async def test_unloading_short_of_the_range_pauses_the_set(self):
+        for machine in (FakeMachine(50), RestartingMachine(50)):
+            with self.subTest(type(machine).__name__), mock.patch("builtins.print"):
+                self.machine, self.console, self.display = machine, Console(stdin=False), Display()
+                self.log.unlink(missing_ok=True)
+                run = asyncio.create_task(self.session().run())
+                await self.until(lambda s: s.get("phase") == "ready")
+                await self.do_set(1)  # the range is 2-3: one rep and a slipped grip
+                await self.until(lambda s: s["phase"] == "paused")
+                paused_at = self.display.state["reps"]["count"]
+                self.assertEqual(paused_at, 1)
+                self.assertFalse(self.display.state["logged"])
+                with mock.patch.object(self.machine, "set_weight", side_effect=AssertionError("changed mid-set")):
+                    self.console.feed("kg 30")
+                    self.console.feed("s")
+                    await asyncio.sleep(0.05)
+                self.assertEqual((self.display.state["phase"], self.display.state["set"]["kg"]), ("paused", 10))
+
+                seen = []  # the count shown under load, until the set is logged
+                self.display._on_change = lambda s: (seen.append(s["reps"]["count"])
+                                                     if s["phase"] == "loaded" and not s["logged"] else None)
+                await self.do_set(3)  # the handle button again: carry on from where it was
+                await self.until(lambda s: s["phase"] == "rest" and s["logged"])
+                self.assertGreaterEqual(min(seen), paused_at)
+                self.assertEqual(seen, sorted(seen))
+                self.assertEqual(self.display.state["logged"][-1]["reps"], seen[-1])
+                self.assertFalse(self.display.state["logged"][-1]["ended_early"])
+                run.cancel()
+                await asyncio.gather(run, return_exceptions=True)
+                rows = [json.loads(line) for line in self.log.read_text().splitlines()]
+                self.assertEqual([(r["set"], r["reps"], "ended_early" in r) for r in rows], [(1, seen[-1], False)])
+
+    async def test_end_set_here_partway_and_before_starting(self):
+        with mock.patch("builtins.print"):
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            await self.do_set(1)
+            await self.until(lambda s: s["phase"] == "paused")
+            self.console.feed("e")  # can't finish this one
+            await self.until(lambda s: s["phase"] == "rest" and s["logged"])
+            last = self.display.state["logged"][-1]
+            self.assertEqual((last["reps"], last["ended_early"], last["verdict"]), (1, True, "ended early"))
+            self.console.feed("reps 3")  # a correction does not make it a top-of-range set
+            await self.until(lambda s: s["logged"][-1]["reps"] == 3)
+            self.assertEqual(self.display.state["logged"][-1]["verdict"], "ended early")
+
+            self.console.feed("e")  # not doing the second set at all
+            await self.until(lambda s: s["exercise"]["index"] == 2 and s["phase"] == "ready")
+            self.console.feed("q")
+            with self.assertRaises(workout.Quit):
+                await asyncio.wait_for(run, 3)
+            rows = [json.loads(line) for line in self.log.read_text().splitlines()]
+            self.assertEqual([(r["exercise"], r["set"], r["reps"], r.get("ended_early")) for r in rows],
+                             [("Bent-over reverse fly", 1, 3, True), ("Bent-over reverse fly", 2, 0, True)])
+            self.assertEqual(workout.next_kg(rows, "Bent-over reverse fly", 2), 10)
+
+            # run again: both sets count as done, so it picks up at the next exercise
+            self.machine, self.console, self.display = FakeMachine(50), Console(stdin=False), Display()
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            self.assertEqual(self.display.state["exercise"]["name"], "Bar curls")
             run.cancel()
 
     async def test_the_photo_follows_the_cable(self):

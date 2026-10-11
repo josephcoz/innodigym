@@ -67,6 +67,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 44px; 
 .big.rest { font-size: 440px; color: var(--accent); }
 .big.rest.idle { color: var(--edge); }
 .big.top { color: var(--accent); }
+.big.paused { color: var(--muted); }
 .aim { padding-bottom: 18px; display: flex; flex-direction: column; gap: 4px; }
 .aim-word { font-size: 30px; color: var(--muted); }
 .aim-range { font-family: var(--display); font-weight: 600; font-size: 96px; line-height: 0.9; color: var(--accent); }
