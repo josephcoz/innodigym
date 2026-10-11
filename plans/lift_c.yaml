@@ -4,7 +4,7 @@ day: fri
 exercises:
   - {name: Incline press (bench ~30°), sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: null}
   - {name: Cable chest fly, sets: 3, reps: [12, 15], weight_kg: null, note: "Standing or on the bench"}
-  - {name: Lateral raises (one handle), sets: 3, reps: [12, 15], weight_kg: null}
+  - {name: Lateral raises (one handle), sets: 3, reps: [12, 15], weight_kg: 5}
   - name: Curl + triceps pushdown superset
     sets: 3
     reps: [12, 12]

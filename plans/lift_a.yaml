@@ -1,11 +1,13 @@
 # Lift A: Chest & Shoulders (Monday). Source: ~/Downloads/workout-plan.md
-# weight_kg is per the machine's display; null = not found yet (week 1 is for finding it).
+# weight_kg is the starting weight on the machine's display; null = the runner asks (week 1 is for
+# finding it). Bench, shoulder press and lateral raise start about 20% under the weights in the old
+# VT Fit plan (32, 11 and 6 kg). Once a set is logged, the log decides the weight instead.
 name: "Lift A: Chest & Shoulders"
 day: mon
 exercises:
-  - {name: Flat bench press (long bar), sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: null}
+  - {name: Flat bench press (long bar), sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: 26}
   - {name: Incline press (bench ~30°), sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: null}
-  - {name: Seated shoulder press, sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: null}
-  - {name: Lateral raises (one handle), sets: 3, reps: [12, 15], weight_kg: null, note: "Light weight, controlled"}
+  - {name: Seated shoulder press, sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: 9}
+  - {name: Lateral raises (one handle), sets: 3, reps: [12, 15], weight_kg: 5, note: "Light weight, controlled"}
   - {name: Overhead triceps extension, sets: 3, reps: [10, 15], weight_kg: null}
   - {name: Romanian deadlift (bar), sets: 2, reps: [10, 10], weight_kg: null}
