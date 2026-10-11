@@ -7,6 +7,7 @@ loading is always done by the person, with the handle button.
 import argparse
 import asyncio
 import datetime as dt
+import json
 import pathlib
 import sys
 
@@ -269,6 +270,11 @@ def main() -> None:
     p_workout.add_argument("--terminal", action="store_true", help="no web page; run in this terminal")
     p_workout.add_argument("--no-open", action="store_true", help="start the page without opening a browser")
 
+    p_review = sub.add_parser("review", help="what the analysis makes of a logged session")
+    p_review.add_argument("--date", type=dt.date.fromisoformat, help="YYYY-MM-DD (default: the latest logged day)")
+    p_review.add_argument("--log", type=pathlib.Path, help="a log file other than logs/sessions.jsonl")
+    p_review.add_argument("--json", action="store_true", help="print the facts the notes are worked out from")
+
     args = parser.parse_args()
     if args.command == "scan":
         asyncio.run(scan(args.scan_seconds, args.all))
@@ -281,6 +287,21 @@ def main() -> None:
             asyncio.run(workout.main(args.session, args.dry_run, args.test, args.terminal, not args.no_open))
         except KeyboardInterrupt:
             print("\nInterrupted.")
+    elif args.command == "review":
+        from . import analysis
+
+        found = analysis.review(args.log or analysis.LOG, args.date)
+        if found is None:
+            print(f"Nothing logged on {args.date}." if args.date else "Nothing logged yet.")
+        elif args.json:
+            print(json.dumps(found[0], indent=2, ensure_ascii=False))
+        else:
+            facts, notes = found
+            print(f"{facts['date']} · {facts['lift']} · week {facts['week']}")
+            for number, note in enumerate(notes, 1):  # the first is the one the page shows
+                print(f"{number}. {note['headline']}. {note['detail']}")
+            if not notes:
+                print("No sets were done, so there is nothing to say.")
     elif args.command == "set-weight":
         asyncio.run(set_weight(args.target, args.scan_seconds, args.kg, args.mode, args.max_kg))
     elif args.command == "unload":

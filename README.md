@@ -47,6 +47,18 @@ An exercise with `timed_seconds` in its plan is done off the machine: press Star
 terminal), work against the countdown, then type the reps you got. The page shows last session's
 counts as the numbers to beat.
 
+When the session is complete the page says "great job" in a language from somewhere in the
+world (`plans/praise.yaml`: the phrase, how to say it, what it means; a different one each
+session) over a burst of confetti, and shows one note about the session.
+
+The note is worked out from the log by fixed rules in `innodigym/analysis.py`, with no AI and
+nothing sent anywhere. The rules run in order and the first with something to say wins: a weight
+that is too heavy (two or more sets cut short), a new best, a completed week, weights that move
+up next time, more reps than last time, being a few reps from moving up, uneven sides, fading
+across sets, rests far from the plan, a first session's baselines, and the session's totals.
+`cli review` (below) prints every note that applied to a day, and `--json` the numbers behind
+them. The thresholds at the top of that file are first guesses, to be tuned against real sessions.
+
 Each set's row in the log also keeps what could not be worked out afterwards: when it started
 and ended, the time under load, the rest actually taken since the set before, the moment each rep
 was counted, and how many times it was paused. Every reply the machine gave during the set goes
@@ -68,6 +80,8 @@ start date, port) are in `plans/program.yaml`.
 .venv/bin/python -m innodigym.cli set-weight "P1 MAX" 20 --max-kg 30
 .venv/bin/python -m innodigym.cli watch "P1 MAX"            # show load state and live rep counts
 .venv/bin/python -m innodigym.cli unload "P1 MAX"
+.venv/bin/python -m innodigym.cli review                    # notes on the latest logged session
+.venv/bin/python -m innodigym.cli review --date 2026-10-12 --json   # the numbers behind a day's notes
 .venv/bin/python -m unittest discover -s tests -t .          # tests
 ```
 

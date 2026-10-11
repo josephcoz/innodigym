@@ -361,6 +361,11 @@ function renderOverlay() {
     } else {
       nodes.push(element("h2", "Session complete"));
     }
+    if (state.insight) { // the one thing to take from today
+      const note = element("div", undefined, "insight");
+      note.append(element("strong", state.insight.headline), element("span", state.insight.detail));
+      nodes.push(note);
+    }
     const list = element("ul");
     for (const item of state.summary || []) {
       const row = element("li");

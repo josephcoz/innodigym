@@ -143,4 +143,8 @@ input[type="number"] { width: 110px; height: 52px; font: inherit; font-size: 28p
 .praise { font-family: system-ui, -apple-system, "Helvetica Neue", sans-serif; font-weight: 700; font-size: 104px;
           line-height: 1.15; text-align: left; }
 .praise-say { font-size: 34px; font-weight: 600; color: var(--accent); }
+.insight { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 14px 22px;
+           background: var(--ground); border-left: 6px solid var(--accent); }
+.insight strong { font-size: 34px; font-weight: 600; line-height: 1.15; }
+.insight span { font-size: 24px; color: var(--muted); }
 .confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

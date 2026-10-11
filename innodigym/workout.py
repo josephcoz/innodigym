@@ -716,7 +716,7 @@ class Session:
                                      "ended_early": result.ended_early, "verdict": verdict})
                 hint = "" if reps >= low else "; type a lighter weight at the next prompt if it was a grind"
                 self.show("    Set skipped." if result.ended_early and not reps
-                          else f"    Logged {reps} reps at {weights[name]} kg ({verdict}{hint}).",
+                          else f"    Logged {reps} rep{'' if reps == 1 else 's'} at {weights[name]} kg ({verdict}{hint}).",
                           logged=list(self._logged))
             if skipped:
                 break
@@ -848,9 +848,18 @@ class Session:
                 self.show(None, exercises=self._exercise_list(index, finished))
                 await (self._timed if exercise.get("timed_seconds") else self._weighted)(index, exercise)
                 finished.add(index)
+            from . import analysis  # here, not at the top: it is built on this module
+
+            self._save()
             praise = praise_for(self.history, self.today)
-            self.show(f"\nSession complete. {praise_text(praise)}", phase="done", rest=None, timer=None,
-                      exercises=self._exercise_list(-1, finished), praise=praise)
+            # One thing to take from today, worked out from the log by fixed rules.
+            insight = analysis.top_insight(analysis.session_facts(
+                read_history(self.log_path), skipped_today(self.skip_path, self.today), self.plan, self.program,
+                self.today))
+            self.show(f"\nSession complete. {praise_text(praise)}"
+                      + (f"\n  {insight['headline']}. {insight['detail']}" if insight else ""),
+                      phase="done", rest=None, timer=None, exercises=self._exercise_list(-1, finished),
+                      praise=praise, insight=insight)
         finally:
             self._save()
             await self._back_to_standard()

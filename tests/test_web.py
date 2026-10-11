@@ -172,6 +172,9 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(run, 3)
         self.assertEqual(self.display.state["phase"], "done")
         self.assertEqual(self.display.state["praise"], workout.praise_list()[0])  # a first session: the first phrase
+        # and one note from the analysis: the reverse fly hit the top of its range on both sets
+        self.assertEqual(self.display.state["insight"]["kind"], "moving_up")
+        self.assertEqual(self.display.state["insight"]["movement"], "Bent-over reverse fly")
         rows = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual([(row["exercise"], row["set"], row["kg"], row["mode"]) for row in rows],
                          [("Bent-over reverse fly", 1, 10, "standard"), ("Bent-over reverse fly", 2, 11, "standard"),
