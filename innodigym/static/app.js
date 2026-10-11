@@ -241,8 +241,8 @@ function renderFooter() {
   const timed = Boolean(set && set.timed);
   const top = state.reps && state.reps.top;
   const text = {
-    starting: "Starting…",
-    connecting: "Looking for the machine…",
+    starting: "Starting",
+    connecting: "Looking for the machine",
     choose: "Choose a session.",
     ask: state.prompt && state.prompt.kind === "reps" ? "Time. How many reps?" : "Waiting for a weight.",
     ready: "Press the handle button to load when ready.",
@@ -256,6 +256,7 @@ function renderFooter() {
     done: "Session complete.",
   }[phase] || state.message || "";
   $("status").textContent = text;
+  $("dots").hidden = phase !== "starting" && phase !== "connecting"; // still waiting: animated dots
   $("dot").className = `dot${phase === "loaded" || phase === "timed" ? " on" : ""}`;
   const active = ["ready", "rest", "loaded", "blocked"].includes(phase) && !timed;
   $("sim-button").hidden = !(state.dry_run && active);
@@ -386,6 +387,8 @@ if (token) {
     if (FINAL.has(state.phase)) events.close();
   };
   events.onerror = () => {
-    if (!FINAL.has(state.phase)) $("status").textContent = "Lost contact with the workout program. Run workout again to pick up where you left off.";
+    if (FINAL.has(state.phase)) return;
+    $("status").textContent = "Lost contact with the workout program. Run workout again to pick up where you left off.";
+    $("dots").hidden = true;
   };
 }

@@ -102,6 +102,12 @@ h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 56px; 
 .bottom { display: flex; justify-content: space-between; align-items: center; height: 76px;
           border-top: 2px solid var(--line); padding-top: 16px; gap: 24px; }
 .status { display: flex; align-items: center; gap: 16px; font-size: 28px; font-weight: 500; min-width: 0; }
+/* Still waiting: one, two, three dots in turn. All three keep their space, so the text never shifts. */
+.dots span:nth-child(2) { animation: dots-two 1.2s infinite; }
+.dots span:nth-child(3) { animation: dots-three 1.2s infinite; }
+@keyframes dots-two { 0%, 33% { visibility: hidden; } 34%, 100% { visibility: visible; } }
+@keyframes dots-three { 0%, 66% { visibility: hidden; } 67%, 100% { visibility: visible; } }
+@media (prefers-reduced-motion: reduce) { .dots span { animation: none; } }
 .dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--muted); }
 .dot.on { background: var(--accent); border-color: var(--accent); }
 .actions { display: flex; align-items: center; gap: 12px; flex: none; }
