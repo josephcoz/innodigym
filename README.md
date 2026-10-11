@@ -18,9 +18,14 @@ macOS will ask to allow Bluetooth for the terminal on first use.
 ## Workouts
 
 ```
-./workout a            # Lift A (Mon); b = Lift B (Wed), c = Lift C (Fri)
-./workout a --dry-run  # no machine, simulated reps
+./workout              # today's session, from the schedule in plans/program.yaml
+./workout a            # a specific one: a = Lift A (Mon), b = Lift B (Wed), c = Lift C (Fri)
+./workout --dry-run    # no machine, simulated reps
 ```
+
+With no argument it starts the lift scheduled for today. On a ruck or rest day it shows that
+day's note and offers a lift missed earlier in the week. Running it again the same day picks the
+session back up where the log left off.
 
 For each set the runner sets the weight, waits for Enter or the handle button to load, counts
 reps from the machine, and unloads when you press Enter or the handle button again. Sets are

@@ -1,7 +1,8 @@
 import datetime as dt
 import unittest
 
-from innodigym.workout import counted_reps, load_yaml, movements, next_kg, sets_for, week_number
+from innodigym.workout import (counted_reps, load_yaml, movements, next_kg, plan_for_today,
+                               sets_done_today, sets_for, started_today, week_number)
 
 
 def row(date, exercise, number, kg, reps, sets_planned=3, target=(8, 12)):
@@ -29,6 +30,46 @@ class Progression(unittest.TestCase):
         history = [row("2026-10-12", "Seated row", n, 30, 12) for n in (1, 2, 3)]
         history += [row("2026-10-14", "Seated row", n, 32, 9) for n in (1, 2, 3)]
         self.assertEqual(next_kg(history, "Seated row", 2), 32)
+
+
+class Schedule(unittest.TestCase):
+    schedule = load_yaml("program")["schedule"]
+    start = dt.date(2026, 10, 12)
+
+    def plan(self, history, today):
+        return plan_for_today(self.schedule, history, today, self.start)
+
+    def test_nothing_is_missed_before_the_program_starts(self):
+        self.assertEqual(self.plan([], dt.date(2026, 10, 10)), (None, "Longer ruck, 45–60 min, vest at 20–25 lb.", None))
+
+    def test_second_run_resumes_todays_session(self):
+        history = [dict(row("2026-10-13", "Seated row", 1, 30, 12), key="b")]
+        self.assertEqual(started_today(history, dt.date(2026, 10, 13)), "b")
+        self.assertIsNone(started_today(history, dt.date(2026, 10, 14)))
+
+    def test_lift_days(self):
+        for day, key in ((12, "a"), (14, "b"), (16, "c")):  # Mon, Wed, Fri of week 1
+            self.assertEqual(self.plan([], dt.date(2026, 10, day))[0], key)
+
+    def test_ruck_day_with_nothing_missed(self):
+        history = [dict(row("2026-10-12", "Seated row", 1, 30, 12), key="a")]
+        lift, note, missed = self.plan(history, dt.date(2026, 10, 13))
+        self.assertEqual((lift, missed), (None, None))
+        self.assertIn("Ruck", note)
+
+    def test_offers_a_missed_lift(self):
+        self.assertEqual(self.plan([], dt.date(2026, 10, 13))[2], "a")
+        history = [dict(row("2026-10-12", "Seated row", 1, 30, 12), key="a")]
+        self.assertEqual(self.plan(history, dt.date(2026, 10, 15))[2], "b")
+
+    def test_last_week_does_not_count(self):
+        history = [dict(row("2026-10-12", "Seated row", 1, 30, 12), key="a")]
+        self.assertEqual(self.plan(history, dt.date(2026, 10, 20))[2], "a")
+
+    def test_sets_done_today(self):
+        history = [row("2026-10-12", "Seated row", n, 30, 12) for n in (1, 2)]
+        self.assertEqual(sets_done_today(history, "Seated row", dt.date(2026, 10, 12)), 2)
+        self.assertEqual(sets_done_today(history, "Seated row", dt.date(2026, 10, 14)), 0)
 
 
 class Plans(unittest.TestCase):

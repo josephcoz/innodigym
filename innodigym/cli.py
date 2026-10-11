@@ -260,7 +260,8 @@ def main() -> None:
     p_watch.add_argument("--load", action="store_true")
 
     p_workout = sub.add_parser("workout", help="run a guided session from plans/")
-    p_workout.add_argument("session", choices=["a", "b", "c"])
+    p_workout.add_argument("session", nargs="?", choices=["a", "b", "c"],
+                           help="omit to use today's session from plans/program.yaml")
     p_workout.add_argument("--dry-run", action="store_true", help="no machine; simulated reps")
 
     args = parser.parse_args()

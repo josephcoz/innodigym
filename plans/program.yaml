@@ -7,3 +7,13 @@ rest_seconds: 90
 # The plan's "eccentric" cue is about tempo (lower over ~3 s). The machine's own Eccentric mode
 # changes the force on the way down; leave this off until it has been tried at a light weight.
 use_eccentric_mode: false
+
+# What `workout` with no argument does on each day. Rucking guidance is for weeks 1–2.
+schedule:
+  mon: {lift: a}
+  tue: {note: "Ruck 30–40 min, vest at 20–25 lb."}
+  wed: {lift: b}
+  thu: {note: "Ruck 30–40 min, or rest."}
+  fri: {lift: c}
+  sat: {note: "Longer ruck, 45–60 min, vest at 20–25 lb."}
+  sun: {note: "Rest day."}

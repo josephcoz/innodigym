@@ -64,6 +64,34 @@ def next_kg(history: list[dict], movement: str, step_kg: int) -> int | None:
     return kg
 
 
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def plan_for_today(schedule: dict, history: list[dict], today: dt.date,
+                   start: dt.date) -> tuple[str | None, str | None, str | None]:
+    """Return (today's lift, today's note, a lift from earlier this week that has no logged sets)."""
+    monday = today - dt.timedelta(days=today.weekday())
+    done = {row.get("key") for row in history if row["date"] >= monday.isoformat()}
+    missed = None
+    for offset in range(today.weekday()):
+        lift = schedule.get(DAYS[offset], {}).get("lift")
+        if lift and lift not in done and monday + dt.timedelta(days=offset) >= start:
+            missed = lift
+            break
+    entry = schedule.get(DAYS[today.weekday()], {})
+    return entry.get("lift"), entry.get("note"), missed
+
+
+def started_today(history: list[dict], today: dt.date) -> str | None:
+    """The session with sets already logged today, so a second run picks it back up."""
+    keys = [row.get("key") for row in history if row["date"] == today.isoformat()]
+    return keys[-1] if keys else None
+
+
+def sets_done_today(history: list[dict], movement: str, today: dt.date) -> int:
+    return sum(1 for row in history if row["exercise"] == movement and row["date"] == today.isoformat())
+
+
 class Console:
     """Line input that does not block the Bluetooth polling loop."""
 
@@ -136,9 +164,10 @@ class FakeMachine:
 
 
 class Session:
-    def __init__(self, machine, console: Console, plan: dict, program: dict, today: dt.date,
+    def __init__(self, machine, console: Console, key: str, plan: dict, program: dict, today: dt.date,
                  log_path: pathlib.Path = LOG):
         self.machine, self.console, self.plan, self.program = machine, console, plan, program
+        self.key = key
         self.today = today
         self.week = week_number(program["start_date"], today)
         self.log_path = log_path
@@ -240,9 +269,15 @@ class Session:
                 target = f"{low}" if low == high else f"{low}–{high}"
                 print(f"\n{exercise['name']}: {sets} × {target}" + (" each side" if per_side else "")
                       + (f"  ({exercise['note']})" if exercise.get("note") else ""))
+                done = min(sets_done_today(self.history, name, self.today) for name in names)
+                if done >= sets:
+                    print("  Already logged today.")
+                    continue
+                if done:
+                    print(f"  Resuming after {done} logged set(s).")
                 weights = {name: await self._starting_weight(name, exercise) for name in names}
                 skipped = False
-                for number in range(1, sets + 1):
+                for number in range(done + 1, sets + 1):
                     last = number == sets
                     slow = last and exercise.get("eccentric_last_set", False)
                     for name in names:
@@ -257,7 +292,8 @@ class Session:
                         weights[name], left, right = result
                         reps = counted_reps(left, right, per_side)
                         self._unsaved = {
-                            "date": self.today.isoformat(), "session": self.plan["name"], "exercise": name,
+                            "date": self.today.isoformat(), "key": self.key,
+                            "session": self.plan["name"], "exercise": name,
                             "set": number, "sets_planned": sets, "kg": weights[name],
                             "mode": mode_for_last if slow else "standard",
                             "reps": reps, "reps_left": left, "reps_right": right, "target": [low, high],
@@ -273,21 +309,45 @@ class Session:
             self._save()
 
 
-async def main(key: str, dry_run: bool) -> None:
-    program, plan = load_yaml("program"), load_yaml(f"lift_{key}")
+async def choose(program: dict, history: list[dict], today: dt.date, console: Console) -> str | None:
+    """Pick today's session from the schedule, offering a missed one or a manual choice."""
+    print(f"{today:%A}.", end=" ")
+    resume = started_today(history, today)
+    if resume:
+        print(f"Picking {load_yaml(f'lift_{resume}')['name']} back up.")
+        return resume
+    lift, note, missed = plan_for_today(program["schedule"], history, today, program["start_date"])
+    if lift:
+        print(f"Today is {load_yaml(f'lift_{lift}')['name']}.")
+        return lift
+    print(note or "Nothing scheduled.")
+    if missed:
+        name = load_yaml(f"lift_{missed}")["name"]
+        answer = await console.ask(f"{name} hasn't been done this week. Enter to do it now, or a/b/c, or q: ")
+        return answer.lower() if answer.lower() in ("a", "b", "c") else missed
+    answer = await console.ask("To lift anyway type a, b or c (Enter to exit): ")
+    return answer.lower() if answer.lower() in ("a", "b", "c") else None
+
+
+async def main(key: str | None, dry_run: bool) -> None:
+    program = load_yaml("program")
     console = Console()
     today = dt.date.today()
-    if dry_run:
-        machine = FakeMachine(program["max_kg"])
-        log_path = ROOT / "logs" / "dry-run.jsonl"
-    else:
-        from .cli import find
-        from .device import Machine
-
-        machine = Machine(await find(program["device"], 8.0), max_kg=program["max_kg"])
-        log_path = LOG
+    log_path = ROOT / "logs" / "dry-run.jsonl" if dry_run else LOG
     try:
+        key = key or await choose(program, read_history(log_path), today, console)
+        if key is None:
+            return
+        plan = load_yaml(f"lift_{key}")
+        if dry_run:
+            machine = FakeMachine(program["max_kg"])
+        else:
+            from .cli import find
+            from .device import Machine
+
+            print("Looking for the machine…")
+            machine = Machine(await find(program["device"], 8.0), max_kg=program["max_kg"])
         async with machine:
-            await Session(machine, console, plan, program, today, log_path).run()
+            await Session(machine, console, key, plan, program, today, log_path).run()
     except Quit:
         print("\nStopped. Sets finished so far are saved.")
