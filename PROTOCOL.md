@@ -1,0 +1,93 @@
+# Innodigym P1 Max — Bluetooth protocol notes
+
+Everything here was observed on Joe's own machine. Status tags: **observed** (seen directly),
+**inferred** (reasoned from evidence), **unknown**.
+
+## Device
+
+- Advertised name: `P1 MAX` (observed 2026-10-10). On this Mac its CoreBluetooth address is
+  `49EB9912-B3B3-E0A5-D020-E2B732F5FA28` (this ID is specific to this Mac).
+- Advertised services: `FFF0`, `180D`. Manufacturer data: company `0x912f`, bytes `001f00a85dcb`.
+- MTU after connect: 185.
+
+## GATT table (observed)
+
+| Service | Characteristic | Properties | Notes |
+|---|---|---|---|
+| `FFF0` | `FFF1` | notify | machine → client |
+| `FFF0` | `FFF2` | write-without-response | client → machine |
+| `FFF0` | `FFF3` | read | ASCII `WLT3266_R22_V227.02.21\0` (BLE module / firmware string) |
+
+`180D` (Heart Rate) is advertised but did not appear in the discovered services.
+
+## Frame format (observed; 25 captured frames round-trip in `tests/test_ble.py`)
+
+`F5 | len (2 bytes LE) | payload | crc (2 bytes LE) | FA`
+
+- `len` is the total frame length.
+- CRC-16, reflected polynomial `0xA327`, init `0xFFFF`, no final XOR, over `F5 + len + payload`.
+- Escaping: after the CRC is computed, any body byte >= `F0` is sent as `F0, byte & 0x0F`, and
+  `len` is rewritten to the on-wire length. Seen in both CRC bytes and payload bytes
+  (50 kg = `01 F4` is sent as `01 F0 04`).
+
+## Client -> machine (written to `FFF2`)
+
+| Payload | Meaning | Status |
+|---|---|---|
+| `0C 0B` | Query volume; VT Fit sends it ~1 s after connect | observed; replayed by our script |
+| `05 06 hh ll` | Standard mode, weight = value / 10 kg (`00 32` = 5 kg) | observed; replayed by our script |
+| `05 08 hh ll` | Eccentric mode with weight | observed |
+| `05 0A hh ll` | Chain mode with weight | observed |
+| `05 0D hh ll` | Speed mode with weight | observed |
+| `05 04` | Load (resistance on) | observed; sent by our script and acknowledged |
+| `05 02` | Unload | observed; sent by our script and acknowledged |
+| `09 04` | Request one telemetry frame | **inferred**, not seen from VT Fit (its log omits it). Joe approved trying it on 2026-10-10; the machine answers each request with one `09 04` frame |
+| `03 01 01 00 00 uu` | Unit setting, `uu` 1 = lb, 0 = kg | observed. Settings command: do not send |
+
+Weight is a big-endian 16-bit count of 0.1 kg (observed from 5 kg up to 50 kg: 30 kg = `01 2C`,
+50 kg = `01 F4`). The client accepts 2 to 75 kg, the range the machine reports about itself.
+
+## Machine -> client (notified on `FFF1`)
+
+| Payload | Meaning | Status |
+|---|---|---|
+| `D0 cc ss 00` | Ack for command `cc ss` | observed |
+| `0C 0B vv` | Volume (`0A` = 10, matches the app setting) | observed |
+| `0E 00` | Follows the volume reply; meaning unknown | observed |
+| `0C 09 03` / `0C 09 02` | Loaded / unloaded by the handle button | observed (timing matches Joe's button press) |
+| `09 02 00 00 00 01 00 00 00` | Status, every ~15 s while VT Fit is connected (probably polled too) | observed; fields unknown |
+| `09 04` + 32 bytes | Telemetry, one per request (layout below) | observed |
+| `01 00 1F 00 A8 5D CB 00 02 EE 00 14 0A 15 ...` | Device info on connect: type `1F` (31), id `A8 5D CB`, `02EE` = 75.0 kg max, `0014` = 2.0 kg min | observed; field meanings inferred |
+
+## Telemetry frame (`09 04`, 34-byte payload; offsets into the payload)
+
+| Offset | Field | Status |
+|---|---|---|
+| 2, 3 | Left / right state: `02` unloaded, `04` loaded | observed |
+| 4, 5 | Left / right mode (`06` = standard) | observed for standard only |
+| 8-9, 10-11 | Left / right set weight, 0.1 kg, big-endian | observed |
+| 12-13, 14-15 | Left / right weight last loaded (0 until the first load after connect) | inferred |
+| 16-17, 18-19 | Left / right rep count, running total that does not reset per set | observed: +3 left, +5 right matched Joe's reps; again +2 / +3 from our own script |
+| 20, 21 | Left / right per-rep value (about `12`-`18` hex), meaning unknown | unknown |
+| 22-23, 24-25 | Left / right cable position, near 0 at rest | inferred |
+| 26-29, 30-33 | Change with movement; the last pair is signed (velocity?) | unknown |
+
+VT Fit polls about every 300 ms. The stream stopped the instant VT Fit quit while our script
+still held the connection, which is how we know it is polled rather than pushed.
+
+## Behaviour
+
+- **No handshake is needed for commands** (observed 2026-10-10): our script connected, sent the
+  volume query and a set-weight frame with nothing before them, and the machine answered both.
+- The device-info frame and the 15 s heartbeat appear only with VT Fit, so VT Fit sends at least
+  one request that its log does not show. Our script got neither in 35 s.
+- VT Fit does not log telemetry frames or its telemetry requests. They were captured by attaching
+  our script to the machine while VT Fit was connected (`cli.py monitor --attach`); two apps on
+  the same Mac both receive the notifications.
+- PacketLogger (installed in /Applications) captured no packets on macOS 26.7 even as root.
+- Subscribing to `FFF1` and sending nothing for 20 s produced no notifications.
+
+## Never send
+
+Firmware/OTA commands (the app's `0xD1/0xD3/0xD5/0xD7` family) and any limit/config command,
+including the unit setting above.

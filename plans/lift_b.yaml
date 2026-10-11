@@ -1,0 +1,10 @@
+# Lift B: Back & Arms (Wednesday). Source: ~/Downloads/workout-plan.md
+name: "Lift B: Back & Arms"
+day: wed
+exercises:
+  - {name: Seated row, sets: 3, reps: [8, 12], weight_kg: null}
+  - {name: Single-arm high-to-low pulldown, sets: 3, reps: [10, 10], per_side: true, weight_kg: null}
+  - {name: Face pulls, sets: 3, reps: [12, 15], weight_kg: null, note: "Helps posture and rear shoulders"}
+  - {name: Bar curls, sets: 3, reps: [10, 12], eccentric_last_set: true, weight_kg: null}
+  - {name: Single-arm curls, sets: 2, reps: [12, 12], eccentric_last_set: true, weight_kg: null}
+  - {name: Squats (bar), sets: 3, reps: [10, 10], weight_kg: null}

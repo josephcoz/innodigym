@@ -1,0 +1,286 @@
+"""Command-line tool for the Innodigym P1 Max.
+
+scan, info and monitor only observe the machine. probe sends one read-only query that VT Fit
+itself sends on every connect. (Subscribing to notifications writes the standard CCCD descriptor.)
+"""
+
+import argparse
+import asyncio
+import datetime as dt
+import pathlib
+import sys
+
+from bleak import BleakClient, BleakScanner
+
+from .ble import NOTIFY_CHAR, WRITE_CHAR, decode, encode
+from .device import MODES, Machine
+
+CAPTURES = pathlib.Path(__file__).resolve().parent.parent / "captures"
+# "P1MAX-Music" is the machine's speaker, not the control channel.
+SPEAKER_HINT = "music"
+# Payload VT Fit sends right after connecting; the machine answers with the volume setting.
+QUERY_VOLUME = bytes([0x0C, 0x0B])
+
+
+def stamp() -> str:
+    return dt.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+
+
+async def scan(seconds: float, show_all: bool) -> list:
+    found = await BleakScanner.discover(timeout=seconds, return_adv=True)
+    rows = sorted(found.values(), key=lambda pair: pair[1].rssi, reverse=True)
+    if not show_all:
+        rows = [pair for pair in rows if pair[0].name or pair[1].local_name]
+    for device, adv in rows:
+        name = adv.local_name or device.name or ""
+        print(f"{device.address}  rssi={adv.rssi:>4}  name={name!r}")
+        if adv.service_uuids:
+            print(f"    services: {', '.join(adv.service_uuids)}")
+        for company, data in adv.manufacturer_data.items():
+            print(f"    mfr 0x{company:04x}: {data.hex()}")
+        for uuid, data in adv.service_data.items():
+            print(f"    svc-data {uuid}: {data.hex()}")
+    return rows
+
+
+async def find(target: str, seconds: float):
+    """Resolve an address or a name fragment to a device."""
+    found = await BleakScanner.discover(timeout=seconds, return_adv=True)
+    matches = []
+    for device, adv in found.values():
+        name = adv.local_name or device.name or ""
+        if device.address.lower() == target.lower():
+            return device
+        if target.lower() in name.lower() and SPEAKER_HINT not in name.lower():
+            matches.append((device, name, adv.rssi))
+    if not matches:
+        sys.exit(f"No device matching {target!r} seen in {seconds:.0f}s.")
+    if len(matches) > 1:
+        for device, name, rssi in matches:
+            print(f"  {device.address}  rssi={rssi}  name={name!r}")
+        sys.exit("More than one match; pass the address instead.")
+    return matches[0][0]
+
+
+async def attach(address: str):
+    """Get a device macOS already knows by its ID, without scanning.
+
+    A machine that another app on this Mac is connected to stops advertising, so a scan cannot
+    find it; CoreBluetooth can still hand it to us, and then both apps receive its notifications.
+    """
+    from bleak.backends.corebluetooth.CentralManagerDelegate import CentralManagerDelegate
+    from bleak.backends.device import BLEDevice
+    from Foundation import NSUUID
+
+    manager = CentralManagerDelegate()
+    await manager.wait_until_ready()
+    wanted = [NSUUID.alloc().initWithUUIDString_(address)]
+    found = manager.central_manager.retrievePeripheralsWithIdentifiers_(wanted)
+    if not found:
+        sys.exit(f"macOS does not know a device with ID {address}.")
+    peripheral = found[0]
+    return BLEDevice(address, peripheral.name(), (peripheral, manager))
+
+
+async def info(target: str, seconds: float) -> None:
+    device = await find(target, seconds)
+    async with BleakClient(device) as client:
+        print(f"Connected to {device.address} ({device.name!r}), mtu={client.mtu_size}")
+        for service in client.services:
+            print(f"service {service.uuid}  {service.description}")
+            for char in service.characteristics:
+                props = ",".join(char.properties)
+                print(f"  char {char.uuid}  handle={char.handle}  [{props}]")
+                if "read" in char.properties:
+                    try:
+                        value = await client.read_gatt_char(char)
+                        print(f"    value: {bytes(value).hex()}  {bytes(value)!r}")
+                    except Exception as exc:  # a failed read is itself a finding
+                        print(f"    read failed: {exc}")
+                for desc in char.descriptors:
+                    print(f"    desc {desc.uuid}  handle={desc.handle}")
+
+
+async def monitor(target: str, seconds: float, duration: float, attach_only: bool = False) -> None:
+    device = await attach(target) if attach_only else await find(target, seconds)
+    CAPTURES.mkdir(exist_ok=True)
+    path = CAPTURES / f"monitor-{dt.datetime.now():%Y%m%d-%H%M%S}.log"
+    with path.open("w") as out:
+
+        def emit(line: str) -> None:
+            print(line, flush=True)
+            out.write(line + "\n")
+            out.flush()
+
+        async with BleakClient(device) as client:
+            emit(f"{stamp()} connected {device.address} mtu={client.mtu_size}")
+            for service in client.services:
+                for char in service.characteristics:
+                    if not {"notify", "indicate"} & set(char.properties):
+                        continue
+
+                    def on_data(_, data, uuid=char.uuid):
+                        raw = bytes(data)
+                        try:
+                            note = f"   payload {decode(raw).hex(' ')}"
+                        except ValueError:
+                            note = ""
+                        emit(f"{stamp()} {uuid[4:8]} {raw.hex(' ')}{note}")
+
+                    try:
+                        await client.start_notify(char, on_data)
+                        emit(f"{stamp()} subscribed {char.uuid}")
+                    except Exception as exc:
+                        emit(f"{stamp()} subscribe failed {char.uuid}: {exc}")
+            try:
+                await asyncio.sleep(duration)
+            finally:
+                emit(f"{stamp()} done; saved to {path}")
+
+
+async def probe(target: str, seconds: float, duration: float) -> None:
+    """Send the observed volume query and log whatever comes back."""
+    device = await find(target, seconds)
+    CAPTURES.mkdir(exist_ok=True)
+    path = CAPTURES / f"probe-{dt.datetime.now():%Y%m%d-%H%M%S}.log"
+    with path.open("w") as out:
+
+        def emit(line: str) -> None:
+            print(line, flush=True)
+            out.write(line + "\n")
+            out.flush()
+
+        def on_data(_, data):
+            raw = bytes(data)
+            try:
+                note = f"payload {decode(raw).hex(' ')}"
+            except ValueError as exc:
+                note = f"undecoded ({exc})"
+            emit(f"{stamp()} <- {raw.hex(' ')}   {note}")
+
+        async with BleakClient(device) as client:
+            emit(f"{stamp()} connected {device.address}")
+            await client.start_notify(NOTIFY_CHAR, on_data)
+            await asyncio.sleep(3)  # anything unsolicited before we speak?
+            frame = encode(QUERY_VOLUME)
+            emit(f"{stamp()} -> {frame.hex(' ')}   volume query")
+            await client.write_gatt_char(WRITE_CHAR, frame, response=False)
+            await asyncio.sleep(duration)
+            emit(f"{stamp()} done; saved to {path}")
+
+
+def frame_logger(path: pathlib.Path):
+    out = path.open("w")
+
+    def log(raw: bytes, payload, sent: bool = False) -> None:
+        arrow = "->" if sent else "<-"
+        note = payload.hex(" ") if payload is not None else "undecoded"
+        line = f"{stamp()} {arrow} {raw.hex(' ')}   payload {note}"
+        print(line, flush=True)
+        out.write(line + "\n")
+        out.flush()
+
+    return log
+
+
+async def set_weight(target: str, seconds: float, kg: int, mode: str, max_kg: int) -> None:
+    device = await find(target, seconds)
+    CAPTURES.mkdir(exist_ok=True)
+    log = frame_logger(CAPTURES / f"set-{dt.datetime.now():%Y%m%d-%H%M%S}.log")
+    async with Machine(device, max_kg=max_kg, on_frame=log) as machine:
+        await machine.set_weight(kg, mode)
+        print(f"Machine acknowledged {kg} kg in {mode} mode.")
+
+
+async def unload(target: str, seconds: float) -> None:
+    device = await find(target, seconds)
+    async with Machine(device) as machine:
+        await machine.unload()
+        print("Machine acknowledged unload.")
+
+
+async def watch(target: str, seconds: float, duration: float, load: bool) -> None:
+    """Poll telemetry and print changes. With --load, turn resistance on first and always off after."""
+    device = await find(target, seconds)
+    async with Machine(device) as machine:
+        start = await machine.telemetry()
+        print(f"{stamp()} start: set {start.set_kg} kg, reps so far L={start.reps[0]} R={start.reps[1]}")
+        last = None
+        try:
+            if load:
+                await machine.load()
+            end = asyncio.get_running_loop().time() + duration
+            while asyncio.get_running_loop().time() < end:
+                now = await machine.telemetry()
+                seen = (now.loaded, now.reps)
+                if seen != last:
+                    left, right = (now.reps[i] - start.reps[i] for i in (0, 1))
+                    print(f"{stamp()} loaded={now.loaded}  reps this run: L={left} R={right}", flush=True)
+                    last = seen
+                await asyncio.sleep(0.3)
+        finally:
+            if load:
+                await machine.unload()
+                print(f"{stamp()} unloaded")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="innodigym")
+    parser.add_argument("--scan-seconds", type=float, default=8.0)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_scan = sub.add_parser("scan", help="list nearby Bluetooth LE devices")
+    p_scan.add_argument("--all", action="store_true", help="include unnamed devices")
+
+    p_info = sub.add_parser("info", help="connect and list services/characteristics")
+    p_info.add_argument("target", help="address or part of the device name")
+
+    p_mon = sub.add_parser("monitor", help="log every notification the machine sends")
+    p_mon.add_argument("target", help="address or part of the device name")
+    p_mon.add_argument("--duration", type=float, default=60.0, help="seconds to listen")
+    p_mon.add_argument("--attach", action="store_true",
+                       help="target is a device ID; listen alongside another app's connection")
+
+    p_probe = sub.add_parser("probe", help="send VT Fit's read-only volume query and listen")
+    p_probe.add_argument("target", help="address or part of the device name")
+    p_probe.add_argument("--duration", type=float, default=20.0, help="seconds to listen")
+
+    p_set = sub.add_parser("set-weight", help="set the weight (machine stays unloaded)")
+    p_set.add_argument("target")
+    p_set.add_argument("kg", type=int)
+    p_set.add_argument("--mode", choices=sorted(MODES), default="standard")
+    p_set.add_argument("--max-kg", type=int, default=10, help="refuse anything heavier")
+
+    p_unload = sub.add_parser("unload", help="turn resistance off")
+    p_unload.add_argument("target")
+
+    p_watch = sub.add_parser("watch", help="show live rep counts; --load turns resistance on meanwhile")
+    p_watch.add_argument("target")
+    p_watch.add_argument("--duration", type=float, default=45.0)
+    p_watch.add_argument("--load", action="store_true")
+
+    args = parser.parse_args()
+    if args.command == "scan":
+        asyncio.run(scan(args.scan_seconds, args.all))
+    elif args.command == "info":
+        asyncio.run(info(args.target, args.scan_seconds))
+    elif args.command == "set-weight":
+        asyncio.run(set_weight(args.target, args.scan_seconds, args.kg, args.mode, args.max_kg))
+    elif args.command == "unload":
+        asyncio.run(unload(args.target, args.scan_seconds))
+    elif args.command == "watch":
+        try:
+            asyncio.run(watch(args.target, args.scan_seconds, args.duration, args.load))
+        except KeyboardInterrupt:
+            pass
+    elif args.command == "probe":
+        asyncio.run(probe(args.target, args.scan_seconds, args.duration))
+    elif args.command == "monitor":
+        try:
+            asyncio.run(monitor(args.target, args.scan_seconds, args.duration, args.attach))
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()
