@@ -59,6 +59,7 @@ class CapturedFrames(unittest.TestCase):
             "09 04 04 04 06 06 00 00 00 32 00 32 00 32 00 32 00 0d 00 15 16 12 01 89 00 02 00 13 00 00 00 35 00 00"))
         self.assertEqual(frame.loaded, (True, True))
         self.assertEqual(frame.set_kg, (5.0, 5.0))
+        self.assertEqual(frame.force_kg, (5.0, 5.0))
         self.assertEqual(frame.reps, (13, 21))
         self.assertEqual(frame.position, (0x189, 2))
 
@@ -79,7 +80,7 @@ class NeverLoads(unittest.TestCase):
                 self.max_kg = 50
 
             async def telemetry(self, timeout=1.0):
-                return Telemetry((True, True), (6, 6), (5.0, 5.0), (0, 0), (0, 0))
+                return Telemetry((True, True), (6, 6), (5.0, 5.0), (5.0, 5.0), (0, 0), (0, 0))
 
             async def _command(self, payload, timeout=2.0):
                 raise AssertionError("sent a command while the machine was loaded")

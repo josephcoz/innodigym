@@ -24,6 +24,9 @@ STATE_UNLOADED, STATE_LOADED = 0x02, 0x04
 # Limits the machine reports about itself in its device-info frame (2.0 and 75.0 kg).
 MIN_KG = 2
 HARD_MAX_KG = 75
+# In eccentric mode the set weight is the force on the way back (and at rest); pulling the cable
+# out is half of it. Measured from the machine's own force readings. 6 kg is the mode's minimum.
+ECCENTRIC_MIN_KG = 6
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,7 @@ class Telemetry:
     loaded: tuple[bool, bool]
     mode: tuple[int, int]
     set_kg: tuple[float, float]
+    force_kg: tuple[float, float]  # what the motor is applying right now
     reps: tuple[int, int]  # running totals; they do not reset when a set ends
     position: tuple[int, int]  # cable extension, unit unknown; near 0 at rest
 
@@ -43,6 +47,7 @@ class Telemetry:
             loaded=(p[2] == STATE_LOADED, p[3] == STATE_LOADED),
             mode=(p[4], p[5]),
             set_kg=(word(8) / 10, word(10) / 10),
+            force_kg=(word(12) / 10, word(14) / 10),
             reps=(word(16), word(18)),
             position=(word(22), word(24)),
         )

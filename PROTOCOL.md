@@ -36,7 +36,7 @@ Everything here was observed on Joe's own machine. Status tags: **observed** (se
 |---|---|---|
 | `0C 0B` | Query volume; VT Fit sends it ~1 s after connect | observed; replayed by our script |
 | `05 06 hh ll` | Standard mode, weight = value / 10 kg (`00 32` = 5 kg) | observed; replayed by our script |
-| `05 08 hh ll` | Eccentric mode with weight | observed |
+| `05 08 hh ll` | Eccentric mode. The weight is the force on the way back and at rest; pulling out is half of it | observed; sent by our script; halving measured from telemetry |
 | `05 0A hh ll` | Chain mode with weight | observed |
 | `05 0D hh ll` | Speed mode with weight | observed |
 | `05 04` | Load (resistance on) | observed. **Never send**: the person loads with the handle button (see README, Safety) |
@@ -66,11 +66,12 @@ Weight is a big-endian 16-bit count of 0.1 kg (observed from 5 kg up to 50 kg: 3
 | 2, 3 | Left / right state: `02` unloaded, `04` loaded | observed |
 | 4, 5 | Left / right mode (`06` = standard, `08` = eccentric) | observed for both |
 | 8-9, 10-11 | Left / right set weight, 0.1 kg, big-endian | observed |
-| 12-13, 14-15 | Left / right weight last loaded (0 until the first load after connect) | inferred |
+| 12-13, 14-15 | Left / right force the motor is applying now, 0.1 kg | observed: steady 10.0 in standard; in eccentric at "10" it reads 5.0 while the cable is pulled out and 10.0 on the way back |
 | 16-17, 18-19 | Left / right rep count, running total that does not reset per set | observed: +3 left, +5 right matched Joe's reps; again +2 / +3 from our own script |
 | 20, 21 | Left / right per-rep value (about `12`-`18` hex), meaning unknown | unknown |
 | 22-23, 24-25 | Left / right cable position, near 0 at rest | inferred |
-| 26-29, 30-33 | Change with movement; the last pair is signed (velocity?) | unknown |
+| 26-29 | Left / right speed magnitude (or power) | inferred |
+| 30-33 | Left / right signed velocity: negative while the cable is pulled out, positive on the way back | inferred from position changes |
 
 VT Fit polls about every 300 ms. The stream stopped the instant VT Fit quit while our script
 still held the connection, which is how we know it is polled rather than pushed.

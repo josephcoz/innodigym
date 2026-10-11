@@ -13,6 +13,8 @@ import sys
 
 import yaml
 
+from .device import ECCENTRIC_MIN_KG
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLANS = ROOT / "plans"
 LOG = ROOT / "logs" / "sessions.jsonl"
@@ -164,7 +166,7 @@ class FakeMachine:
         if self._loaded:
             self._polls += 1
             self._reps += self._polls % 4 == 0
-        return Telemetry((self._loaded,) * 2, (6, 6), (0.0, 0.0), (self._reps,) * 2, (0, 0))
+        return Telemetry((self._loaded,) * 2, (6, 6), (0.0, 0.0), (0.0, 0.0), (self._reps,) * 2, (0, 0))
 
 
 class Session:
@@ -216,21 +218,37 @@ class Session:
                 return line
             await asyncio.sleep(POLL_SECONDS)
 
-    async def _run_set(self, label: str, kg: int, mode: str, per_side: bool):
-        """Run one set. Returns (kg used, left reps, right reps), or None to skip the exercise."""
+    def _eccentric_kg(self, kg: int) -> int | None:
+        """The number to set for an eccentric set, or None to stay in standard mode."""
+        if not self.program.get("use_eccentric_mode"):
+            return None
+        sent = round(kg * self.program.get("eccentric_kg_factor", 1.0))
+        return sent if sent >= ECCENTRIC_MIN_KG else None
+
+    async def _run_set(self, label: str, kg: int, slow: bool, per_side: bool):
+        """Run one set. Returns (kg, mode, left reps, right reps), or None to skip the exercise.
+
+        kg is the working weight that gets logged; an eccentric set may send a scaled number.
+        """
         while True:
             if any((await self.machine.telemetry()).loaded):
                 print("  The machine is loaded. Unload it with the handle button to continue.")
                 await self._wait_until(loaded=False)
+            eccentric = self._eccentric_kg(kg) if slow else None
+            mode, sent = ("eccentric", eccentric) if eccentric else ("standard", kg)
+            if slow:
+                print(f"  Last set, eccentric mode: {sent / 2:g} kg up, {sent} kg down. Lower over about 3 seconds."
+                      if eccentric else "  Last set: lower over about 3 seconds.")
             try:
-                await self.machine.set_weight(kg, mode)
+                await self.machine.set_weight(sent, mode)
+                self._mode_set = (sent, mode)
             except ValueError as exc:
                 answer = await self.console.ask(f"  {exc}. Weight in kg: ")
                 kg = int(answer) if answer.isdigit() else kg
                 continue
             except RuntimeError:
                 continue  # loaded between the check and the command; wait again
-            print(f"  {label}  {kg} kg — press the handle button to load when ready "
+            print(f"  {label}  {sent} kg — press the handle button to load when ready "
                   "(number = change weight, s = skip exercise, q = quit)")
             command = await self._wait_until(loaded=True)
             if command is None:
@@ -251,7 +269,17 @@ class Session:
                 shown = (left, right)
                 text = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
                 print(f"    reps: {text}", flush=True)
-        return kg, left, right
+        return kg, mode, left, right
+
+    async def _back_to_standard(self) -> None:
+        """Don't leave the machine in eccentric mode for whoever uses the knob next."""
+        sent, mode = getattr(self, "_mode_set", (None, "standard"))
+        if mode == "standard":
+            return
+        try:
+            await self.machine.set_weight(sent, "standard")
+        except (RuntimeError, asyncio.TimeoutError):
+            print("  Note: the machine is still in eccentric mode.")
 
     async def _rest(self, seconds: int) -> None:
         print(f"    Rest {seconds} s (Enter = skip, number = correct the reps just logged)")
@@ -267,7 +295,6 @@ class Session:
 
     async def run(self) -> None:
         print(f"{self.plan['name']} — week {self.week}, {self.today}")
-        mode_for_last = "eccentric" if self.program.get("use_eccentric_mode") else "standard"
         try:
             for exercise in self.plan["exercises"]:
                 names = movements(exercise)
@@ -289,20 +316,18 @@ class Session:
                     slow = last and exercise.get("eccentric_last_set", False)
                     for name in names:
                         label = f"Set {number}/{sets}" + (f" {name.split(': ')[1]}" if len(names) > 1 else "")
-                        if slow:
-                            print("  Last set: lower over about 3 seconds.")
-                        result = await self._run_set(label, weights[name], mode_for_last if slow else "standard", per_side)
+                        result = await self._run_set(label, weights[name], slow, per_side)
                         if result is None:
                             skipped = True
                             break
                         self._save()
-                        weights[name], left, right = result
+                        weights[name], mode, left, right = result
                         reps = counted_reps(left, right, per_side)
                         self._unsaved = {
                             "date": self.today.isoformat(), "key": self.key,
                             "session": self.plan["name"], "exercise": name,
                             "set": number, "sets_planned": sets, "kg": weights[name],
-                            "mode": mode_for_last if slow else "standard",
+                            "mode": mode,
                             "reps": reps, "reps_left": left, "reps_right": right, "target": [low, high],
                         }
                         print(f"    Logged {reps} reps at {weights[name]} kg.")
@@ -314,6 +339,7 @@ class Session:
             print("\nSession complete.")
         finally:
             self._save()
+            await self._back_to_standard()
 
 
 async def choose(program: dict, history: list[dict], today: dt.date, console: Console) -> str | None:
