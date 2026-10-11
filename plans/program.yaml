@@ -20,3 +20,6 @@ schedule:
   fri: {lift: c}
   sat: {note: "Longer ruck, 45–60 min, vest at 20–25 lb."}
   sun: {note: "Rest day."}
+
+# Port for the local workout page (falls back to a free one if taken).
+port: 8765

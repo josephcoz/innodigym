@@ -21,18 +21,27 @@ macOS will ask to allow Bluetooth for the terminal on first use.
 ./workout              # today's session, from the schedule in plans/program.yaml
 ./workout a            # a specific one: a = Lift A (Mon), b = Lift B (Wed), c = Lift C (Fri)
 ./workout a --test     # real machine, every set at 5 kg, throwaway log
-./workout --dry-run    # no machine; Enter stands in for the handle button
+./workout --dry-run    # no machine; a button on the page stands in for the handle button
+./workout --terminal   # no web page; everything in the terminal
 ```
 
-With no argument it starts the lift scheduled for today. On a ruck or rest day it shows that
-day's note and offers a lift missed earlier in the week. Running it again the same day picks the
-session back up where the log left off.
+`workout` starts a small web app on this Mac and opens it in the browser: the day's title, the
+current exercise and set, the weight, the rep target, a large live rep count and a photo of the
+movement that flips with each rep. It listens on 127.0.0.1 only, and each run uses a one-time
+token so no other page can send it commands.
 
-For each set the runner sets the weight and waits. You press the handle button to load, it
-counts reps from the machine, and the set ends when you press the button again. Sets are
-logged to `logs/sessions.jsonl`; next session's weight goes up by `step_kg` once every set hits
-the top of its rep range. Settings (weight ceiling, rest time, start date) are in
-`plans/program.yaml`.
+For each set the app sets the weight and waits. You press the handle button to load, it counts
+reps from the machine, and the set ends when you press the button again. The rest countdown is
+advisory: pressing the handle button starts the next set whenever you are ready. The page can
+change the weight (never while loaded), skip an exercise, skip the rest, correct the reps just
+logged and end the session.
+
+Sets are logged to `logs/sessions.jsonl` as they finish, so ending a session early loses nothing:
+running `workout` again the same day picks up at the next set, and exercises you skipped stay
+skipped. Next session's weight goes up by `step_kg` once every set hits the top of its rep range.
+With no argument it starts the lift scheduled for today; on a ruck or rest day it shows that
+day's note and offers a lift missed earlier in the week. Settings (weight ceiling, rest time,
+start date, port) are in `plans/program.yaml`.
 
 ## Commands
 
@@ -64,7 +73,5 @@ The machine is a motor that pulls up to 75 kg per side.
 [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, Unlicense).
 Cable versions are used where that set has one; the rest are the free-weight equivalent.
 
-## Later
-
-- A local web UI (served on localhost) instead of the terminal: current exercise, its picture,
-  weight, target and live rep count.
+The page's fonts (Barlow, SIL Open Font License) are bundled in `innodigym/static/fonts/` so it
+works offline.

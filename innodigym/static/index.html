@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workout</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<!-- Drawn at 1440 × 900 and scaled to the window, so it reads the same on any screen. -->
+<div id="stage" class="stage">
+
+  <header class="top">
+    <h1 id="title">Workout</h1>
+    <div class="meta">
+      <span id="badge" class="badge" hidden></span>
+      <span id="week"></span>
+      <span id="position"></span>
+      <div id="progress" class="progress" aria-hidden="true"></div>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="score" aria-live="polite">
+      <div class="score-head">
+        <div id="score-label" class="label">Reps</div>
+        <div id="set-text" class="set-text"></div>
+      </div>
+      <div class="score-main">
+        <div id="big" class="big idle">0</div>
+        <div id="aim" class="aim" hidden>
+          <div class="aim-word">aim for</div>
+          <div id="aim-range" class="aim-range"></div>
+          <div id="aim-side" class="aim-side"></div>
+        </div>
+      </div>
+      <div class="score-foot">
+        <div id="track" class="track" role="img"></div>
+        <div class="history-row">
+          <div id="history" class="history"></div>
+          <div id="rest-actions" class="actions" hidden>
+            <button type="button" id="fix-reps">Fix reps</button>
+            <button type="button" id="skip-rest" class="primary">Skip rest</button>
+          </div>
+          <form id="fix-form" class="actions" hidden>
+            <label for="fix-value">Reps</label>
+            <input id="fix-value" type="number" min="0" max="99" inputmode="numeric">
+            <button type="submit" class="primary">Save</button>
+            <button type="button" id="fix-cancel">Cancel</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="detail">
+      <div class="names">
+        <div id="detail-label" class="label" hidden>Up next</div>
+        <h2 id="exercise"></h2>
+        <div id="exercise-sub" class="sub"></div>
+      </div>
+      <div class="weight-row">
+        <div class="weight"><span id="kg">–</span><span class="unit">kg</span></div>
+        <div id="steppers" class="steppers" hidden>
+          <button type="button" id="kg-down" aria-label="Lower the weight by 1 kg">−</button>
+          <button type="button" id="kg-up" aria-label="Raise the weight by 1 kg">+</button>
+        </div>
+      </div>
+      <div class="cue">
+        <div id="cue-main" class="cue-main"></div>
+        <div id="cue-sub" class="sub"></div>
+      </div>
+      <img id="photo" class="photo" alt="" hidden>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <div class="status"><span id="dot" class="dot" aria-hidden="true"></span><span id="status">Starting…</span></div>
+    <div class="actions">
+      <button type="button" id="sim-button" class="primary" hidden>Simulate handle button</button>
+      <button type="button" id="skip-exercise" hidden>Skip exercise</button>
+      <button type="button" id="end">End session</button>
+    </div>
+  </footer>
+
+  <div id="overlay" class="overlay" hidden>
+    <div id="panel" class="panel"></div>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

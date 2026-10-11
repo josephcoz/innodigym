@@ -266,6 +266,8 @@ def main() -> None:
     p_workout.add_argument("--dry-run", action="store_true", help="no machine; simulated reps")
     p_workout.add_argument("--test", nargs="?", type=int, const=5, metavar="KG",
                            help="real machine, every set at KG (default 5), throwaway log")
+    p_workout.add_argument("--terminal", action="store_true", help="no web page; run in this terminal")
+    p_workout.add_argument("--no-open", action="store_true", help="start the page without opening a browser")
 
     args = parser.parse_args()
     if args.command == "scan":
@@ -276,7 +278,7 @@ def main() -> None:
         from . import workout
 
         try:
-            asyncio.run(workout.main(args.session, args.dry_run, args.test))
+            asyncio.run(workout.main(args.session, args.dry_run, args.test, args.terminal, not args.no_open))
         except KeyboardInterrupt:
             print("\nInterrupted.")
     elif args.command == "set-weight":

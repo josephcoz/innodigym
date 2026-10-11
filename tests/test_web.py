@@ -1,0 +1,195 @@
+"""The page's requests, and a whole session driven the way the page drives it."""
+
+import asyncio
+import datetime as dt
+import json
+import pathlib
+import tempfile
+import unittest
+from unittest import mock
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from innodigym import workout
+from innodigym.web import WebApp, line_for
+from innodigym.workout import Console, Display, FakeMachine, Session
+
+PROGRAM = {"start_date": dt.date(2026, 10, 12), "step_kg": 2, "rest_seconds": 60, "max_kg": 50,
+           "use_eccentric_mode": True, "eccentric_kg_factor": 1.0}
+PLAN = {"name": "Lift T: Test", "exercises": [
+    {"name": "Seated row", "sets": 2, "reps": [2, 3], "weight_kg": 10},
+    {"name": "Bar curls", "sets": 1, "reps": [2, 3], "weight_kg": 8, "eccentric_last_set": True},
+]}
+TODAY = dt.date(2026, 10, 12)
+
+
+class Actions(unittest.TestCase):
+    def test_buttons_become_console_lines(self):
+        self.assertEqual(line_for("weight", 28, "ready", False), "kg 28")
+        self.assertEqual(line_for("correct_reps", 9, "rest", False), "reps 9")
+        self.assertEqual(line_for("skip_exercise", None, "ready", False), "s")
+        self.assertEqual(line_for("skip_rest", None, "rest", False), "rest")
+        self.assertEqual(line_for("quit", None, "loaded", False), "q")
+        self.assertEqual(line_for("choose", "b", "choose", False), "b")
+        self.assertEqual(line_for("choose", "none", "choose", False), "")
+
+    def test_nothing_can_load_the_machine(self):
+        for action in ("load", "unload", "start", "power", "button"):
+            self.assertIsNone(line_for(action, None, "ready", False), action)
+
+    def test_simulated_button_only_in_dry_run(self):
+        self.assertEqual(line_for("button", None, "ready", True), "button")
+
+    def test_bad_values_are_refused(self):
+        self.assertIsNone(line_for("weight", 500, "ready", False))
+        self.assertIsNone(line_for("weight", "28", "ready", False))
+        self.assertIsNone(line_for("weight", True, "ready", False))
+        self.assertIsNone(line_for("choose", "b", "ready", False))  # only while choosing
+        self.assertIsNone(line_for("answer", 20, "ready", False))  # only while asked
+
+
+class Requests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.console = Console(stdin=False)
+        self.app = WebApp(self.console, dry_run=False, port=0)
+        self.client = TestClient(TestServer(self.app.application()))
+        await self.client.start_server()
+        self.app.port = self.client.port
+        self.app.publish({"phase": "ready"})
+
+    async def asyncTearDown(self):
+        await self.client.close()
+
+    async def post(self, body, token=None, **headers):
+        token = self.app.token if token is None else token
+        response = await self.client.post(f"/command?t={token}", json=body, headers=headers)
+        return response.status
+
+    async def test_accepts_a_known_action_with_the_token(self):
+        self.assertEqual(await self.post({"action": "weight", "value": 28}), 200)
+        self.assertEqual(self.console.pending(), "kg 28")
+
+    async def test_refuses_without_the_token(self):
+        self.assertEqual(await self.post({"action": "skip_rest"}, token="wrong"), 403)
+        self.assertEqual((await self.client.get("/events")).status, 403)
+
+    async def test_refuses_another_site(self):
+        self.assertEqual(await self.post({"action": "skip_rest"}, Origin="https://example.com"), 403)
+
+    async def test_refuses_unknown_actions(self):
+        self.assertEqual(await self.post({"action": "load"}), 400)
+        self.assertEqual(await self.post({"action": "button"}), 400)  # not a dry run
+        self.assertIsNone(self.console.pending())
+
+    async def test_serves_the_page_and_pictures(self):
+        self.assertEqual((await self.client.get("/")).status, 200)
+        self.assertEqual((await self.client.get("/static/app.js")).status, 200)
+        self.assertEqual((await self.client.get("/pictures/index.json")).status, 200)
+
+
+class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        patcher = mock.patch.object(workout, "POLL_SECONDS", 0.005)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.log = pathlib.Path(self.folder.name) / "sessions.jsonl"
+        self.machine = FakeMachine(50)
+        self.console = Console(stdin=False)
+        self.display = Display()
+
+    def session(self):
+        with mock.patch("builtins.print"):
+            return Session(self.machine, self.console, self.display, "t", PLAN, PROGRAM, TODAY, self.log)
+
+    async def until(self, check, seconds=3.0):
+        for _ in range(int(seconds / 0.005)):
+            if check(self.display.state):
+                return
+            await asyncio.sleep(0.005)
+        self.fail(f"timed out in phase {self.display.state.get('phase')}")
+
+    async def do_set(self, reps):
+        self.machine.press_button()
+        await self.until(lambda s: s["phase"] == "loaded" and s["reps"]["count"] >= reps)
+        self.machine.press_button()
+
+    async def test_sets_rest_correction_and_summary(self):
+        with mock.patch("builtins.print"):
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            state = self.display.state
+            self.assertEqual(state["title"], "Monday · Test")
+            self.assertEqual((state["set"]["number"], state["set"]["of"], state["set"]["kg"]), (1, 2, 10))
+            self.assertEqual(state["exercise"]["index"], 1)
+
+            await self.do_set(2)
+            await self.until(lambda s: s["phase"] == "rest" and s["logged"])
+            self.assertGreater(self.display.state["rest"]["remaining"], 50)
+            self.console.feed("reps 3")
+            await self.until(lambda s: s["logged"][-1]["reps"] == 3)
+            self.assertEqual(self.display.state["logged"][-1]["verdict"], "top of the range")
+            self.console.feed("kg 11")
+            await self.until(lambda s: s["set"]["kg"] == 11)
+
+            await self.do_set(3)  # the handle button during the rest starts the next set
+            await self.until(lambda s: s["exercise"]["index"] == 2 and s["phase"] == "ready")
+            state = self.display.state
+            self.assertEqual(state["set"]["mode"], "eccentric")
+            self.assertEqual(state["set"]["eccentric"], {"up": 4.0, "down": 8})
+            self.assertIn("Next time", state["summary"][0]["lines"][0])
+
+            await self.do_set(1)
+            await asyncio.wait_for(run, 3)
+        self.assertEqual(self.display.state["phase"], "done")
+        rows = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual([(row["exercise"], row["set"], row["kg"], row["mode"]) for row in rows],
+                         [("Seated row", 1, 10, "standard"), ("Seated row", 2, 11, "standard"),
+                          ("Bar curls", 1, 8, "eccentric")])
+        self.assertEqual(rows[0]["reps"], 3)
+
+    async def test_stopping_and_resuming_keeps_the_place(self):
+        with mock.patch("builtins.print"):
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            await self.do_set(2)
+            await self.until(lambda s: s["phase"] == "rest")
+            self.console.feed("q")
+            with self.assertRaises(workout.Quit):
+                await asyncio.wait_for(run, 3)
+
+            self.machine, self.console, self.display = FakeMachine(50), Console(stdin=False), Display()
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            state = self.display.state
+            self.assertEqual((state["exercise"]["name"], state["set"]["number"]), ("Seated row", 2))
+            self.assertEqual(len(state["logged"]), 1)  # the earlier set shows on the page
+
+            self.console.feed("s")  # skip the rest of this exercise
+            await self.until(lambda s: s["exercise"]["index"] == 2 and s["phase"] == "ready")
+            self.console.feed("q")
+            with self.assertRaises(workout.Quit):
+                await asyncio.wait_for(run, 3)
+
+            self.machine, self.console, self.display = FakeMachine(50), Console(stdin=False), Display()
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            self.assertEqual(self.display.state["exercise"]["name"], "Bar curls")  # the skip was remembered
+            run.cancel()
+
+    async def test_weight_is_never_changed_while_loaded(self):
+        with mock.patch("builtins.print"):
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            self.machine.press_button()
+            await self.until(lambda s: s["phase"] == "loaded")
+            with mock.patch.object(self.machine, "set_weight", side_effect=AssertionError("set while loaded")):
+                self.console.feed("kg 30")
+                await asyncio.sleep(0.05)
+            self.assertEqual(self.display.state["set"]["kg"], 10)
+            run.cancel()
+
+
+if __name__ == "__main__":
+    unittest.main()
