@@ -47,6 +47,12 @@ An exercise with `timed_seconds` in its plan is done off the machine: press Star
 terminal), work against the countdown, then type the reps you got. The page shows last session's
 counts as the numbers to beat.
 
+Each set's row in the log also keeps what could not be worked out afterwards: when it started
+and ended, the time under load, the rest actually taken since the set before, the moment each rep
+was counted, and how many times it was paused. Every reply the machine gave during the set goes
+to `logs/samples/`, one file a day. Nothing reads those yet; they are there for finer analysis
+later (tempo, range of motion, slowing down within a set).
+
 Sets are logged to `logs/sessions.jsonl` as they finish, so ending a session early loses nothing:
 running `workout` again the same day picks up at the next set, and exercises you skipped stay
 skipped. Next session's weight goes up by `step_kg` once every set hits the top of its rep range.
@@ -69,7 +75,8 @@ Only one app can hold the machine at a time: close VT Fit on the Mac and phone f
 
 ## Safety
 
-The machine is a motor that pulls up to 75 kg per side.
+The machine is a motor that pulls up to 75 kg per cable, 150 kg with both. The number it shows,
+and every weight in this app, is per cable.
 
 - **The software never turns resistance on.** Only the person does, with the button on the handle
   or the machine. The load command is deliberately not implemented.

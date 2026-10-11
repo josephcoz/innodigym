@@ -62,6 +62,8 @@ class CapturedFrames(unittest.TestCase):
         self.assertEqual(frame.force_kg, (5.0, 5.0))
         self.assertEqual(frame.reps, (13, 21))
         self.assertEqual(frame.position, (0x189, 2))
+        self.assertEqual(frame.raw.hex(" ")[:17], "09 04 04 04 06 06")  # the whole reply is kept for the samples log
+        self.assertEqual(len(frame.raw), 34)
 
     def test_rejects_corruption(self):
         with self.assertRaises(ValueError):

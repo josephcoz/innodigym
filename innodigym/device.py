@@ -39,6 +39,7 @@ class Telemetry:
     force_kg: tuple[float, float]  # what the motor is applying right now
     reps: tuple[int, int]  # running totals; they do not reset when a set ends
     position: tuple[int, int]  # cable extension, unit unknown; near 0 at rest
+    raw: bytes = b""  # the whole reply, kept so fields not decoded yet can be read from saved samples later
 
     @classmethod
     def parse(cls, p: bytes) -> "Telemetry":
@@ -50,6 +51,7 @@ class Telemetry:
             force_kg=(word(12) / 10, word(14) / 10),
             reps=(word(16), word(18)),
             position=(word(22), word(24)),
+            raw=bytes(p),
         )
 
 

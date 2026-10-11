@@ -47,6 +47,9 @@ Everything here was observed on Joe's own machine. Status tags: **observed** (se
 Weight is a big-endian 16-bit count of 0.1 kg (observed from 5 kg up to 50 kg: 30 kg = `01 2C`,
 50 kg = `01 F4`). The client accepts 2 to 75 kg, the range the machine reports about itself.
 
+The weight is **per cable** (confirmed by Joe, 2026-10-10): 75 kg is the most one cable gives, so
+150 kg with both in use. A bar at "26" is 52 kg in total.
+
 ## Machine -> client (notified on `FFF1`)
 
 | Payload | Meaning | Status |
@@ -75,6 +78,10 @@ Weight is a big-endian 16-bit count of 0.1 kg (observed from 5 kg up to 50 kg: 3
 
 VT Fit polls about every 300 ms. The stream stopped the instant VT Fit quit while our script
 still held the connection, which is how we know it is polled rather than pushed.
+
+During a workout every telemetry reply under load is saved whole, as hex, in `logs/samples/`
+(one file a day, one line a set). The fields above marked inferred or unknown can therefore be
+decoded from real sets later, without having to collect the data again.
 
 ## Behaviour
 

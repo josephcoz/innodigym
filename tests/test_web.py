@@ -178,6 +178,18 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
                           ("Bar curls", 1, 8, "eccentric")])
         self.assertEqual(rows[0]["reps"], 3)
 
+        # what cannot be worked out afterwards is recorded with each set
+        first, second = rows[0], rows[1]
+        self.assertEqual(len(first["rep_times"]["left"]), first["reps_left"])  # one moment per rep counted
+        self.assertEqual(first["rep_times"]["left"], sorted(first["rep_times"]["left"]))
+        self.assertLessEqual(first["started_at"], first["ended_at"])
+        self.assertEqual((first["pauses"], first["loaded_seconds"] >= 0), (0, True))
+        self.assertNotIn("gap_seconds", first)  # nothing came before it
+        self.assertGreaterEqual(second["gap_seconds"], 0)  # the rest actually taken
+        samples = [json.loads(line) for line in workout.samples_path(self.log, TODAY).read_text().splitlines()]
+        self.assertEqual([(s["exercise"], s["set"]) for s in samples], [(r["exercise"], r["set"]) for r in rows])
+        self.assertGreater(len(samples[0]["samples"]), first["reps_left"])  # every poll under load, not just the reps
+
     async def test_stopping_and_resuming_keeps_the_place(self):
         with mock.patch("builtins.print"):
             run = asyncio.create_task(self.session().run())
@@ -238,6 +250,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(run, return_exceptions=True)
                 rows = [json.loads(line) for line in self.log.read_text().splitlines()]
                 self.assertEqual([(r["set"], r["reps"], "ended_early" in r) for r in rows], [(1, seen[-1], False)])
+                self.assertEqual((rows[0]["pauses"], len(rows[0]["rep_times"]["left"])), (1, seen[-1]))
 
     async def test_end_set_here_partway_and_before_starting(self):
         with mock.patch("builtins.print"):
@@ -262,6 +275,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([(r["exercise"], r["set"], r["reps"], r.get("ended_early")) for r in rows],
                              [("Bent-over reverse fly", 1, 3, True), ("Bent-over reverse fly", 2, 0, True)])
             self.assertEqual(workout.next_kg(rows, "Bent-over reverse fly", 2), 10)
+            self.assertEqual((rows[0]["pauses"], "started_at" in rows[1]), (1, False))  # the second was never loaded
 
             # run again: both sets count as done, so it picks up at the next exercise
             self.machine, self.console, self.display = FakeMachine(50), Console(stdin=False), Display()
@@ -323,6 +337,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             run.cancel()
         rows = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual([(row["set"], row["reps"], row["mode"]) for row in rows], [(1, 24, "timed"), (2, 21, "timed")])
+        self.assertTrue(all(row["started_at"] <= row["ended_at"] for row in rows))
 
     async def test_weight_is_never_changed_while_loaded(self):
         with mock.patch("builtins.print"):

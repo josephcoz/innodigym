@@ -119,6 +119,10 @@ def praise_text(praise: dict) -> str:
             + (f', {praise["note"]}' if praise.get("note") else ""))
 
 
+def time_now() -> str:
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
 def clock_text(seconds: int) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
@@ -225,6 +229,11 @@ def started_today(history: list[dict], today: dt.date) -> str | None:
 
 def sets_done_today(history: list[dict], movement: str, today: dt.date) -> int:
     return sum(1 for row in history if row["exercise"] == movement and row["date"] == today.isoformat())
+
+
+def samples_path(log_path: pathlib.Path, today: dt.date) -> pathlib.Path:
+    """Where a day's raw machine replies go: one file a day, beside the log they belong to."""
+    return log_path.parent / "samples" / f"{log_path.stem}-{today.isoformat()}.jsonl"
 
 
 def skipped_today(path: pathlib.Path, today: dt.date) -> set[str]:
@@ -344,6 +353,22 @@ class SetResult:
     right: int = 0
     travel: int = 0
     ended_early: bool = False  # closed with End set here, before the low end of the rep range
+    # What cannot be worked out afterwards. Empty for a set that was never loaded.
+    started_at: str | None = None  # when the machine loaded
+    ended_at: str | None = None  # when it unloaded for the last time
+    loaded_seconds: float = 0.0  # time under load, pauses left out
+    pauses: int = 0
+    gap_seconds: int | None = None  # since the previous set ended: the rest actually taken
+    rep_times: dict | None = None  # seconds after loading at which each rep was counted, left and right
+    samples: list | None = None  # [seconds after loading, the machine's reply as hex] for every poll under load
+
+    def timing(self) -> dict:
+        """The fields above that go in the set's log row."""
+        if not self.started_at:
+            return {}
+        fields = {"started_at": self.started_at, "ended_at": self.ended_at, "loaded_seconds": self.loaded_seconds,
+                  "pauses": self.pauses, "rep_times": self.rep_times}
+        return fields if self.gap_seconds is None else {**fields, "gap_seconds": self.gap_seconds}
 
 
 class Session:
@@ -357,11 +382,13 @@ class Session:
         self.log_path = log_path
         self.history = read_history(log_path)
         self.skip_path = log_path.with_name(log_path.stem + "-skipped.jsonl")
+        self.samples_path = samples_path(log_path, today)
         self.force_kg = force_kg
         self._unsaved: dict | None = None
         self._logged: list[dict] = []  # this exercise's sets, for the page
         self._summary: list[dict] = []  # "next time" lines per finished exercise
         self._rest_end = 0.0
+        self._last_set_end: float | None = None  # this run only, so a resumed session starts without a gap
         self._mode_set: tuple[int | None, str] = (None, "standard")
 
     def show(self, text: str | None = None, **changes) -> None:
@@ -373,6 +400,19 @@ class Session:
             with self.log_path.open("a") as out:
                 out.write(json.dumps(self._unsaved) + "\n")
             self._unsaved = None
+
+    def _save_samples(self, movement: str, number: int, result: SetResult) -> None:
+        """Every reply the machine gave during the set, for rep-level analysis later."""
+        if not result.samples:
+            return
+        self.samples_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.samples_path.open("a") as out:
+            out.write(json.dumps({"date": self.today.isoformat(), "exercise": movement, "set": number,
+                                  "kg": result.kg, "mode": result.mode, "started_at": result.started_at,
+                                  "samples": result.samples}) + "\n")
+
+    def _gap(self, now: float) -> int | None:
+        return None if self._last_set_end is None else round(now - self._last_set_end)
 
     async def _ask(self, text: str, kind: str) -> str:
         self.show(None, phase="ask", prompt={"text": text.strip(), "kind": kind})
@@ -537,6 +577,10 @@ class Session:
             elif command[0] == "end":
                 return SetResult(kg, mode, ended_early=True)  # not doing this set
         frame = await self.machine.telemetry()
+        loop = asyncio.get_running_loop()
+        loaded_at = stretch = loop.time()
+        result = SetResult(kg, mode, started_at=time_now(), gap_seconds=self._gap(loaded_at),
+                           rep_times={"left": [], "right": []}, samples=[[0.0, frame.raw.hex()]])
         start, carried, left, right, shown = frame.reps, (0, 0), 0, 0, None
         # The photo follows the cable: start pose first, then whichever end the cable is nearer.
         poses = label.get("poses")
@@ -544,15 +588,19 @@ class Session:
         pose = tracker.update(max(frame.position)) if tracker else None
         self.show("    Loaded. Press the handle button again when the set is done.",
                   phase="loaded", rest=None, reps={**NO_REPS, "pose": pose})
-        ended_early = False
         while True:
             while any(frame.loaded):
                 self._command()  # q quits; anything else is ignored while under load
                 await asyncio.sleep(POLL_SECONDS)
                 frame = await self.machine.telemetry()
+                elapsed = round(loop.time() - loaded_at, 2)
+                result.samples.append([elapsed, frame.raw.hex()])
                 # Never backwards, so the count holds even if the machine's total were to restart.
-                left = max(left, carried[0] + frame.reps[0] - start[0])
-                right = max(right, carried[1] + frame.reps[1] - start[1])
+                counted = (max(left, carried[0] + frame.reps[0] - start[0]),
+                           max(right, carried[1] + frame.reps[1] - start[1]))
+                result.rep_times["left"] += [elapsed] * (counted[0] - left)
+                result.rep_times["right"] += [elapsed] * (counted[1] - right)
+                left, right = counted
                 now = tracker.update(max(frame.position), rep_counted=left + right > 0) if tracker else None
                 if (left, right) == shown and now == pose:
                     continue
@@ -565,17 +613,23 @@ class Session:
                     text = f"    reps: {tally} of {reps_text(low, high)}{goal}"
                 pose = now
                 self.show(text, reps={"count": count, "left": left, "right": right, "top": count >= high, "pose": pose})
+            result.loaded_seconds += loop.time() - stretch
             count = counted_reps(left, right, per_side)
             if count >= low:
                 break
+            result.pauses += 1
             frame = await self._wait_for_regrip(count, low)
             if frame is None:
-                ended_early = True
+                result.ended_early = True
                 break
             # Count on from where it was, whatever the machine's own total did across the unload.
-            carried, start = (left, right), frame.reps
+            carried, start, stretch = (left, right), frame.reps, loop.time()
+            result.samples.append([round(stretch - loaded_at, 2), frame.raw.hex()])
             self.show("    Loaded again. Carry on.", phase="loaded")
-        return SetResult(kg, mode, left, right, tracker.travel if tracker else 0, ended_early)
+        self._last_set_end = loop.time()
+        result.left, result.right, result.travel = left, right, tracker.travel if tracker else 0
+        result.ended_at, result.loaded_seconds = time_now(), round(result.loaded_seconds, 1)
+        return result
 
     async def _back_to_standard(self) -> None:
         """Don't leave the machine in eccentric mode for whoever uses the knob next."""
@@ -652,8 +706,9 @@ class Session:
                     "set": number, "sets_planned": sets, "kg": weights[name],
                     "mode": result.mode,
                     "reps": reps, "reps_left": result.left, "reps_right": result.right, "target": [low, high],
-                    "travel": result.travel,
+                    "travel": result.travel, **result.timing(),
                 }
+                self._save_samples(name, number, result)
                 if result.ended_early:
                     self._unsaved["ended_early"] = True
                 verdict = early_text(reps) if result.ended_early else verdict_for(reps, low, high)
@@ -701,15 +756,16 @@ class Session:
         rest = 0
         for number in range(len(self._logged) + 1, rounds + 1):
             beat = earlier[number - 1] if number <= len(earlier) else None
-            reps = await self._run_round(name, number, rounds, seconds, beat, rest)
+            done = await self._run_round(name, number, rounds, seconds, beat, rest)
             self._save()
-            if reps is None:
+            if done is None:
                 self._remember_skip(exercise)
                 return
+            reps, times = done
             self._unsaved = {
                 "date": self.today.isoformat(), "key": self.key, "session": self.plan["name"],
                 "exercise": name, "set": number, "sets_planned": rounds, "kg": 0, "mode": "timed",
-                "seconds": seconds, "reps": reps, "reps_left": 0, "reps_right": 0, "target": None,
+                "seconds": seconds, "reps": reps, "reps_left": 0, "reps_right": 0, "target": None, **times,
             }
             verdict = "" if beat is None else f"last time {beat}"
             self._logged.append({"set": number, "part": None, "reps": reps, "kg": None, "verdict": verdict})
@@ -718,8 +774,8 @@ class Session:
         self._save()
 
     async def _run_round(self, name: str, number: int, rounds: int, seconds: int, beat: int | None,
-                         rest: int) -> int | None:
-        """One timed round. Returns the reps typed in afterwards, or None to skip the exercise."""
+                         rest: int) -> tuple[int, dict] | None:
+        """One timed round. Returns the reps typed in afterwards and when it ran, or None to skip the exercise."""
         loop = asyncio.get_running_loop()
         self._rest_end = loop.time() + rest
         total = self.program["rest_seconds"]
@@ -765,6 +821,9 @@ class Session:
                     self.show(None, rest={"remaining": remaining, "total": total})
             await asyncio.sleep(POLL_SECONDS)
         end, shown = loop.time() + seconds, seconds
+        times = {"started_at": time_now()}
+        if self._gap(loop.time()) is not None:
+            times["gap_seconds"] = self._gap(loop.time())
         self.show("    Go.", phase="timed", rest=None, timer={"remaining": seconds, "total": seconds})
         while (left := math.ceil(end - loop.time())) > 0:
             self.console.pending()  # q quits; nothing else matters mid-round
@@ -773,10 +832,11 @@ class Session:
                 self.show(None, timer={"remaining": left, "total": seconds})
             await asyncio.sleep(min(POLL_SECONDS, 0.1))
         self.show("    Time.", timer={"remaining": 0, "total": seconds})
+        self._last_set_end, times["ended_at"] = loop.time(), time_now()
         while True:
             answer = await self._ask("    How many reps? ", "reps")
             if answer.strip().isdigit():
-                return int(answer)
+                return int(answer), times
 
     async def run(self) -> None:
         exercises = self.plan["exercises"]
@@ -845,7 +905,7 @@ async def main(key: str | None, dry_run: bool, test_kg: int | None = None, termi
         # A try-out on the real machine: every set at one light weight, short rests, and a
         # throwaway log so it never affects real weights or today's progress.
         log_path = ROOT / "logs" / "test.jsonl"
-        for stale in (log_path, log_path.with_name("test-skipped.jsonl")):
+        for stale in (log_path, log_path.with_name("test-skipped.jsonl"), samples_path(log_path, today)):
             stale.unlink(missing_ok=True)
         program = {**program, "rest_seconds": 10}
         display.show(f"TEST RUN: every set at {test_kg} kg, nothing counts toward your real log.")
