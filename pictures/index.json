@@ -55,22 +55,6 @@
       "seated-cable-rows-1.jpg"
     ]
   },
-  "Single-arm high-to-low pulldown": {
-    "source_name": "One Arm Lat Pulldown",
-    "equipment": "cable",
-    "images": [
-      "one-arm-lat-pulldown-0.jpg",
-      "one-arm-lat-pulldown-1.jpg"
-    ]
-  },
-  "Face pulls": {
-    "source_name": "Face Pull",
-    "equipment": "cable",
-    "images": [
-      "face-pull-0.jpg",
-      "face-pull-1.jpg"
-    ]
-  },
   "Bar curls": {
     "source_name": "Standing Biceps Cable Curl",
     "equipment": "cable",
@@ -96,27 +80,11 @@
     ]
   },
   "Cable chest fly": {
-    "source_name": "Cable Crossover",
+    "source_name": "Flat Bench Cable Flyes",
     "equipment": "cable",
     "images": [
-      "cable-crossover-0.jpg",
-      "cable-crossover-1.jpg"
-    ]
-  },
-  "Curl + triceps pushdown superset: Curl": {
-    "source_name": "Standing Biceps Cable Curl",
-    "equipment": "cable",
-    "images": [
-      "standing-biceps-cable-curl-0.jpg",
-      "standing-biceps-cable-curl-1.jpg"
-    ]
-  },
-  "Curl + triceps pushdown superset: Triceps pushdown": {
-    "source_name": "Triceps Pushdown",
-    "equipment": "cable",
-    "images": [
-      "triceps-pushdown-0.jpg",
-      "triceps-pushdown-1.jpg"
+      "flat-bench-cable-flyes-0.jpg",
+      "flat-bench-cable-flyes-1.jpg"
     ]
   },
   "Split squats": {
@@ -127,12 +95,44 @@
       "split-squat-with-dumbbells-1.jpg"
     ]
   },
-  "Cable crunches": {
-    "source_name": "Cable Crunch",
+  "Single-arm bent-over row (knee on bench)": {
+    "source_name": "One-Arm Dumbbell Row",
+    "equipment": "dumbbell",
+    "images": [
+      "one-arm-dumbbell-row-0.jpg",
+      "one-arm-dumbbell-row-1.jpg"
+    ]
+  },
+  "Bent-over reverse fly": {
+    "source_name": "Bent Over Low-Pulley Side Lateral",
     "equipment": "cable",
     "images": [
-      "cable-crunch-0.jpg",
-      "cable-crunch-1.jpg"
+      "bent-over-low-pulley-side-lateral-0.jpg",
+      "bent-over-low-pulley-side-lateral-1.jpg"
+    ]
+  },
+  "Curl + overhead triceps extension superset: Curl": {
+    "source_name": "Standing Biceps Cable Curl",
+    "equipment": "cable",
+    "images": [
+      "standing-biceps-cable-curl-0.jpg",
+      "standing-biceps-cable-curl-1.jpg"
+    ]
+  },
+  "Curl + overhead triceps extension superset: Overhead triceps extension": {
+    "source_name": "Cable Rope Overhead Triceps Extension",
+    "equipment": "cable",
+    "images": [
+      "cable-rope-overhead-triceps-extension-0.jpg",
+      "cable-rope-overhead-triceps-extension-1.jpg"
+    ]
+  },
+  "Cable reverse crunch (ankle straps)": {
+    "source_name": "Cable Reverse Crunch",
+    "equipment": "cable",
+    "images": [
+      "cable-reverse-crunch-0.jpg",
+      "cable-reverse-crunch-1.jpg"
     ]
   }
 }

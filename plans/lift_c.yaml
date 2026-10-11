@@ -1,15 +1,17 @@
 # Lift C: Upper Mix + Legs (Friday). Source: ~/Downloads/workout-plan.md
 # Starting weights are estimates from the old VT Fit plan (bench 32 kg, curls 12 kg, lunge 7 kg).
+# No pull-down movements (floor-level cables): overhead triceps extension replaces the pushdown
+# and the reverse crunch replaces the kneeling cable crunch.
 name: "Lift C: Upper Mix + Legs"
 day: fri
 exercises:
   - {name: Incline press (bench ~30°), sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: 21}
-  - {name: Cable chest fly, sets: 3, reps: [12, 15], weight_kg: 7, note: "Standing or on the bench"}
+  - {name: Cable chest fly, sets: 3, reps: [12, 15], weight_kg: 7, note: "Lying on the bench, or standing and sweeping low to high"}
   - {name: Lateral raises (one handle), sets: 3, reps: [12, 15], weight_kg: 5}
-  - name: Curl + triceps pushdown superset
+  - name: Curl + overhead triceps extension superset
     sets: 3
     reps: [12, 12]
-    superset: [Curl, Triceps pushdown]   # alternate without resting; each has its own weight
-    weight_kg: {Curl: 9, Triceps pushdown: 10}
+    superset: [Curl, Overhead triceps extension]   # alternate without resting; each has its own weight
+    weight_kg: {Curl: 9, Overhead triceps extension: 9}
   - {name: Split squats, sets: 2, reps: [10, 10], per_side: true, weight_kg: 6}
-  - {name: Cable crunches, sets: 3, reps: [15, 15], weight_kg: 12}
+  - {name: Cable reverse crunch (ankle straps), sets: 3, reps: [15, 15], weight_kg: 5, note: "On your back, feet toward the machine, pull knees to chest"}

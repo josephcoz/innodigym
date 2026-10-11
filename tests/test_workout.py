@@ -87,10 +87,21 @@ class Plans(unittest.TestCase):
         for key in "abc":
             self.assertEqual(len(load_yaml(f"lift_{key}")["exercises"]), 6)
 
+    def test_every_movement_has_pictures(self):
+        import json
+        from innodigym.workout import ROOT
+        index = json.loads((ROOT / "pictures" / "index.json").read_text())
+        for key in "abc":
+            for exercise in load_yaml(f"lift_{key}")["exercises"]:
+                for name in movements(exercise):
+                    self.assertIn(name, index)
+                    for picture in index[name]["images"]:
+                        self.assertTrue((ROOT / "pictures" / picture).exists(), picture)
+
     def test_superset_splits_into_two_movements(self):
         superset = load_yaml("lift_c")["exercises"][3]
-        self.assertEqual(movements(superset), ["Curl + triceps pushdown superset: Curl",
-                                               "Curl + triceps pushdown superset: Triceps pushdown"])
+        self.assertEqual(movements(superset), ["Curl + overhead triceps extension superset: Curl",
+                                               "Curl + overhead triceps extension superset: Overhead triceps extension"])
 
     def test_targets(self):
         self.assertEqual(reps_text(8, 12), "8–12")
