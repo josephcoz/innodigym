@@ -1,4 +1,9 @@
-"""Client for the Innodigym P1 Max. Sends only commands observed from VT Fit (see PROTOCOL.md)."""
+"""Client for the Innodigym P1 Max. Sends only commands documented in PROTOCOL.md.
+
+Safety rule: this client never turns resistance on. Loading is done by the person, with the
+button on the handle or the machine. The load command is deliberately not implemented, and the
+weight and mode are never changed while the machine is loaded.
+"""
 
 import asyncio
 from dataclasses import dataclass
@@ -9,7 +14,7 @@ from .ble import NOTIFY_CHAR, WRITE_CHAR, decode, encode
 
 ACK = 0xD0
 CMD_POWER = 0x05
-SUB_UNLOAD, SUB_LOAD = 0x02, 0x04
+SUB_UNLOAD = 0x02
 # Sub-command that selects a mode and sets its weight in one frame.
 MODES = {"standard": 0x06, "eccentric": 0x08, "chain": 0x0A, "speed": 0x0D}
 # The machine only reports telemetry when asked; VT Fit asks about every 300 ms.
@@ -87,10 +92,9 @@ class Machine:
     async def set_weight(self, kg: int, mode: str = "standard") -> None:
         if kg != int(kg) or not MIN_KG <= kg <= self.max_kg:
             raise ValueError(f"weight must be a whole number of kg from {MIN_KG} to {self.max_kg}")
+        if any((await self.telemetry()).loaded):
+            raise RuntimeError("the machine is loaded; unload it with the handle button first")
         await self._command(bytes([CMD_POWER, MODES[mode]]) + (int(kg) * 10).to_bytes(2, "big"))
-
-    async def load(self) -> None:
-        await self._command(bytes([CMD_POWER, SUB_LOAD]))
 
     async def unload(self) -> None:
         await self._command(bytes([CMD_POWER, SUB_UNLOAD]))

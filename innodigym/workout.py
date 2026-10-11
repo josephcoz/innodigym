@@ -1,4 +1,8 @@
-"""Guided workout sessions: sets the weight, loads, counts reps, logs each set."""
+"""Guided workout sessions: sets the weight, counts reps, logs each set.
+
+The runner never loads or unloads the machine. Each set starts and ends when the person presses
+the handle button; the runner only watches for it.
+"""
 
 import asyncio
 import datetime as dt
@@ -147,12 +151,12 @@ class FakeMachine:
     async def set_weight(self, kg: int, mode: str = "standard") -> None:
         if not 2 <= kg <= self.max_kg:
             raise ValueError(f"weight must be a whole number of kg from 2 to {self.max_kg}")
+        if self._loaded:
+            raise RuntimeError("the machine is loaded; unload it with the handle button first")
 
-    async def load(self) -> None:
-        self._loaded = True
-
-    async def unload(self) -> None:
-        self._loaded = False
+    def press_button(self) -> None:
+        """--dry-run only: Enter stands in for the handle button."""
+        self._loaded = not self._loaded
 
     async def telemetry(self):
         from .device import Telemetry
@@ -165,13 +169,14 @@ class FakeMachine:
 
 class Session:
     def __init__(self, machine, console: Console, key: str, plan: dict, program: dict, today: dt.date,
-                 log_path: pathlib.Path = LOG):
+                 log_path: pathlib.Path = LOG, force_kg: int | None = None):
         self.machine, self.console, self.plan, self.program = machine, console, plan, program
         self.key = key
         self.today = today
         self.week = week_number(program["start_date"], today)
         self.log_path = log_path
         self.history = read_history(log_path)
+        self.force_kg = force_kg
         self._unsaved: dict | None = None
 
     def _save(self) -> None:
@@ -182,69 +187,71 @@ class Session:
             self._unsaved = None
 
     async def _starting_weight(self, movement: str, exercise: dict) -> int:
-        kg = next_kg(self.history, movement, self.program["step_kg"]) or exercise.get("weight_kg")
+        if self.force_kg:
+            return self.force_kg
+        planned = exercise.get("weight_kg")
+        if isinstance(planned, dict):  # a superset lists a weight per part
+            planned = planned.get(movement.split(": ")[-1])
+        kg = next_kg(self.history, movement, self.program["step_kg"]) or planned
         while not kg:
             answer = await self.console.ask(f"  No weight yet for {movement}. Starting weight in kg: ")
             kg = int(answer) if answer.isdigit() else None
         return kg
 
-    async def _wait_to_load(self) -> str:
-        """Return 'handle' if the handle button loaded the machine, else the line the user typed."""
+    def _typed(self) -> str | None:
+        """A typed line, if any. In --dry-run a blank line presses the simulated handle button."""
+        line = self.console.pending()
+        if line == "" and hasattr(self.machine, "press_button"):
+            self.machine.press_button()
+            return None
+        return line
+
+    async def _wait_until(self, loaded: bool) -> str | None:
+        """Wait for the handle button to load or unload. Returns a typed command, or None."""
         while True:
-            if any((await self.machine.telemetry()).loaded):
-                return "handle"
-            line = self.console.pending()
-            if line is not None:
+            if any((await self.machine.telemetry()).loaded) == loaded:
+                return None
+            line = self._typed()
+            if line:
                 return line
             await asyncio.sleep(POLL_SECONDS)
 
     async def _run_set(self, label: str, kg: int, mode: str, per_side: bool):
         """Run one set. Returns (kg used, left reps, right reps), or None to skip the exercise."""
         while True:
+            if any((await self.machine.telemetry()).loaded):
+                print("  The machine is loaded. Unload it with the handle button to continue.")
+                await self._wait_until(loaded=False)
             try:
                 await self.machine.set_weight(kg, mode)
             except ValueError as exc:
                 answer = await self.console.ask(f"  {exc}. Weight in kg: ")
                 kg = int(answer) if answer.isdigit() else kg
                 continue
-            print(f"  {label}  {kg} kg — Enter or handle button to load "
+            except RuntimeError:
+                continue  # loaded between the check and the command; wait again
+            print(f"  {label}  {kg} kg — press the handle button to load when ready "
                   "(number = change weight, s = skip exercise, q = quit)")
-            command = await self._wait_to_load()
+            command = await self._wait_until(loaded=True)
+            if command is None:
+                break
             if command.isdigit():
                 kg = int(command)
-                continue
-            if command.lower() == "s":
+            elif command.lower() == "s":
                 return None
-            break
-        if command != "handle":
-            await self.machine.load()
-        try:
-            for _ in range(10):  # the loaded flag can lag the load command by a poll or two
-                frame = await self.machine.telemetry()
-                if any(frame.loaded):
-                    break
-                await asyncio.sleep(POLL_SECONDS)
-            start, left, right, shown = frame.reps, 0, 0, None
-            print("    Loaded. Enter or handle button when the set is done.")
-            while any(frame.loaded) and self.console.pending() is None:
-                await asyncio.sleep(POLL_SECONDS)
-                frame = await self.machine.telemetry()
-                left, right = frame.reps[0] - start[0], frame.reps[1] - start[1]
-                if (left, right) != shown:
-                    shown = (left, right)
-                    text = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
-                    print(f"    reps: {text}", flush=True)
-        finally:
-            await self._ensure_unloaded()
+        frame = await self.machine.telemetry()
+        start, left, right, shown = frame.reps, 0, 0, None
+        print("    Loaded. Press the handle button again when the set is done.")
+        while any(frame.loaded):
+            self._typed()  # q quits; anything else is ignored while under load
+            await asyncio.sleep(POLL_SECONDS)
+            frame = await self.machine.telemetry()
+            left, right = frame.reps[0] - start[0], frame.reps[1] - start[1]
+            if (left, right) != shown:
+                shown = (left, right)
+                text = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
+                print(f"    reps: {text}", flush=True)
         return kg, left, right
-
-    async def _ensure_unloaded(self) -> None:
-        try:
-            if not any((await self.machine.telemetry()).loaded):
-                return  # the handle button already unloaded it
-        except asyncio.TimeoutError:
-            pass  # no status reply: send the unload regardless
-        await self.machine.unload()
 
     async def _rest(self, seconds: int) -> None:
         print(f"    Rest {seconds} s (Enter = skip, number = correct the reps just logged)")
@@ -329,11 +336,18 @@ async def choose(program: dict, history: list[dict], today: dt.date, console: Co
     return answer.lower() if answer.lower() in ("a", "b", "c") else None
 
 
-async def main(key: str | None, dry_run: bool) -> None:
+async def main(key: str | None, dry_run: bool, test_kg: int | None = None) -> None:
     program = load_yaml("program")
     console = Console()
     today = dt.date.today()
     log_path = ROOT / "logs" / "dry-run.jsonl" if dry_run else LOG
+    if test_kg:
+        # A try-out on the real machine: every set at one light weight, short rests, and a
+        # throwaway log so it never affects real weights or today's progress.
+        log_path = ROOT / "logs" / "test.jsonl"
+        log_path.unlink(missing_ok=True)
+        program = {**program, "rest_seconds": 10}
+        print(f"TEST RUN: every set at {test_kg} kg, nothing counts toward your real log.")
     try:
         key = key or await choose(program, read_history(log_path), today, console)
         if key is None:
@@ -348,6 +362,7 @@ async def main(key: str | None, dry_run: bool) -> None:
             print("Looking for the machine…")
             machine = Machine(await find(program["device"], 8.0), max_kg=program["max_kg"])
         async with machine:
-            await Session(machine, console, key, plan, program, today, log_path).run()
+            await Session(machine, console, key, plan, program, today, log_path, test_kg).run()
     except Quit:
-        print("\nStopped. Sets finished so far are saved.")
+        print("\nStopped. Sets finished so far are saved. "
+              "If the machine is still loaded, unload it with the handle button.")

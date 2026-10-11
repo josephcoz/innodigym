@@ -1,7 +1,7 @@
 """Command-line tool for the Innodigym P1 Max.
 
-scan, info and monitor only observe the machine. probe sends one read-only query that VT Fit
-itself sends on every connect. (Subscribing to notifications writes the standard CCCD descriptor.)
+scan, info, monitor and watch only observe the machine. Nothing here can turn resistance on:
+loading is always done by the person, with the handle button.
 """
 
 import argparse
@@ -199,29 +199,31 @@ async def unload(target: str, seconds: float) -> None:
         print("Machine acknowledged unload.")
 
 
-async def watch(target: str, seconds: float, duration: float, load: bool) -> None:
-    """Poll telemetry and print changes. With --load, turn resistance on first and always off after."""
+async def watch(target: str, seconds: float, duration: float) -> None:
+    """Poll telemetry and print changes. Never loads or unloads: use the handle button."""
     device = await find(target, seconds)
-    async with Machine(device) as machine:
+    CAPTURES.mkdir(exist_ok=True)
+    raw = (CAPTURES / f"watch-raw-{dt.datetime.now():%Y%m%d-%H%M%S}.log").open("w")
+
+    def keep(frame: bytes, payload, sent: bool = False) -> None:
+        if not sent and payload is not None:
+            raw.write(f"{stamp()} {payload.hex(' ')}\n")
+            raw.flush()
+
+    async with Machine(device, on_frame=keep) as machine:
         start = await machine.telemetry()
-        print(f"{stamp()} start: set {start.set_kg} kg, reps so far L={start.reps[0]} R={start.reps[1]}")
+        print(f"{stamp()} start: set {start.set_kg} kg, mode bytes {start.mode}, "
+              f"reps so far L={start.reps[0]} R={start.reps[1]}", flush=True)
         last = None
-        try:
-            if load:
-                await machine.load()
-            end = asyncio.get_running_loop().time() + duration
-            while asyncio.get_running_loop().time() < end:
-                now = await machine.telemetry()
-                seen = (now.loaded, now.reps)
-                if seen != last:
-                    left, right = (now.reps[i] - start.reps[i] for i in (0, 1))
-                    print(f"{stamp()} loaded={now.loaded}  reps this run: L={left} R={right}", flush=True)
-                    last = seen
-                await asyncio.sleep(0.3)
-        finally:
-            if load:
-                await machine.unload()
-                print(f"{stamp()} unloaded")
+        end = asyncio.get_running_loop().time() + duration
+        while asyncio.get_running_loop().time() < end:
+            now = await machine.telemetry()
+            seen = (now.loaded, now.reps)
+            if seen != last:
+                left, right = (now.reps[i] - start.reps[i] for i in (0, 1))
+                print(f"{stamp()} loaded={now.loaded}  reps this run: L={left} R={right}", flush=True)
+                last = seen
+            await asyncio.sleep(0.3)
 
 
 def main() -> None:
@@ -254,15 +256,16 @@ def main() -> None:
     p_unload = sub.add_parser("unload", help="turn resistance off")
     p_unload.add_argument("target")
 
-    p_watch = sub.add_parser("watch", help="show live rep counts; --load turns resistance on meanwhile")
+    p_watch = sub.add_parser("watch", help="show load state and live rep counts")
     p_watch.add_argument("target")
     p_watch.add_argument("--duration", type=float, default=45.0)
-    p_watch.add_argument("--load", action="store_true")
 
     p_workout = sub.add_parser("workout", help="run a guided session from plans/")
     p_workout.add_argument("session", nargs="?", choices=["a", "b", "c"],
                            help="omit to use today's session from plans/program.yaml")
     p_workout.add_argument("--dry-run", action="store_true", help="no machine; simulated reps")
+    p_workout.add_argument("--test", nargs="?", type=int, const=5, metavar="KG",
+                           help="real machine, every set at KG (default 5), throwaway log")
 
     args = parser.parse_args()
     if args.command == "scan":
@@ -273,7 +276,7 @@ def main() -> None:
         from . import workout
 
         try:
-            asyncio.run(workout.main(args.session, args.dry_run))
+            asyncio.run(workout.main(args.session, args.dry_run, args.test))
         except KeyboardInterrupt:
             print("\nInterrupted.")
     elif args.command == "set-weight":
@@ -282,7 +285,7 @@ def main() -> None:
         asyncio.run(unload(args.target, args.scan_seconds))
     elif args.command == "watch":
         try:
-            asyncio.run(watch(args.target, args.scan_seconds, args.duration, args.load))
+            asyncio.run(watch(args.target, args.scan_seconds, args.duration))
         except KeyboardInterrupt:
             pass
     elif args.command == "probe":

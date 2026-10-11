@@ -1,14 +1,15 @@
 # Lift C: Upper Mix + Legs (Friday). Source: ~/Downloads/workout-plan.md
+# Starting weights are estimates from the old VT Fit plan (bench 32 kg, curls 12 kg, lunge 7 kg).
 name: "Lift C: Upper Mix + Legs"
 day: fri
 exercises:
-  - {name: Incline press (bench ~30°), sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: null}
-  - {name: Cable chest fly, sets: 3, reps: [12, 15], weight_kg: null, note: "Standing or on the bench"}
+  - {name: Incline press (bench ~30°), sets: 3, sets_from_week_2: 4, reps: [8, 12], eccentric_last_set: true, weight_kg: 21}
+  - {name: Cable chest fly, sets: 3, reps: [12, 15], weight_kg: 7, note: "Standing or on the bench"}
   - {name: Lateral raises (one handle), sets: 3, reps: [12, 15], weight_kg: 5}
   - name: Curl + triceps pushdown superset
     sets: 3
     reps: [12, 12]
-    superset: [Curl, Triceps pushdown]   # alternate without resting; each may need its own weight
-    weight_kg: null
-  - {name: Split squats, sets: 2, reps: [10, 10], per_side: true, weight_kg: null}
-  - {name: Cable crunches, sets: 3, reps: [15, 15], weight_kg: null}
+    superset: [Curl, Triceps pushdown]   # alternate without resting; each has its own weight
+    weight_kg: {Curl: 9, Triceps pushdown: 10}
+  - {name: Split squats, sets: 2, reps: [10, 10], per_side: true, weight_kg: 6}
+  - {name: Cable crunches, sets: 3, reps: [15, 15], weight_kg: 12}

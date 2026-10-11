@@ -1,9 +1,10 @@
 """Every frame below was captured from VT Fit <-> the machine on 2026-10-10."""
 
+import asyncio
 import unittest
 
 from innodigym.ble import decode, encode
-from innodigym.device import Telemetry
+from innodigym.device import Machine, Telemetry
 
 CAPTURED = """
 F5 0A 00 05 06 00 32 1B 12 FA
@@ -64,6 +65,27 @@ class CapturedFrames(unittest.TestCase):
     def test_rejects_corruption(self):
         with self.assertRaises(ValueError):
             decode(bytes.fromhex("F5 0A 00 05 06 00 33 1B 12 FA"))
+
+
+class NeverLoads(unittest.TestCase):
+    """The person loads the machine with the handle button. The client must never do it."""
+
+    def test_client_has_no_load_command(self):
+        self.assertFalse(hasattr(Machine, "load"))
+
+    def test_refuses_to_change_weight_while_loaded(self):
+        class LoadedMachine(Machine):
+            def __init__(self):
+                self.max_kg = 50
+
+            async def telemetry(self, timeout=1.0):
+                return Telemetry((True, True), (6, 6), (5.0, 5.0), (0, 0), (0, 0))
+
+            async def _command(self, payload, timeout=2.0):
+                raise AssertionError("sent a command while the machine was loaded")
+
+        with self.assertRaises(RuntimeError):
+            asyncio.run(LoadedMachine().set_weight(10))
 
 
 if __name__ == "__main__":

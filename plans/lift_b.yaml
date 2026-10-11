@@ -1,10 +1,12 @@
 # Lift B: Back & Arms (Wednesday). Source: ~/Downloads/workout-plan.md
+# Starting weights are estimates, about 20% under the old VT Fit plan where it had the same or a
+# similar movement (rows and curls 12 kg, reverse fly 7 kg, squat 42 kg).
 name: "Lift B: Back & Arms"
 day: wed
 exercises:
-  - {name: Seated row, sets: 3, reps: [8, 12], weight_kg: null}
-  - {name: Single-arm high-to-low pulldown, sets: 3, reps: [10, 10], per_side: true, weight_kg: null}
-  - {name: Face pulls, sets: 3, reps: [12, 15], weight_kg: null, note: "Helps posture and rear shoulders"}
-  - {name: Bar curls, sets: 3, reps: [10, 12], eccentric_last_set: true, weight_kg: null}
-  - {name: Single-arm curls, sets: 2, reps: [12, 12], eccentric_last_set: true, weight_kg: null}
-  - {name: Squats (bar), sets: 3, reps: [10, 10], weight_kg: null}
+  - {name: Seated row, sets: 3, reps: [8, 12], weight_kg: 10}
+  - {name: Single-arm high-to-low pulldown, sets: 3, reps: [10, 10], per_side: true, weight_kg: 10}
+  - {name: Face pulls, sets: 3, reps: [12, 15], weight_kg: 8, note: "Helps posture and rear shoulders"}
+  - {name: Bar curls, sets: 3, reps: [10, 12], eccentric_last_set: true, weight_kg: 10}
+  - {name: Single-arm curls, sets: 2, reps: [12, 12], eccentric_last_set: true, weight_kg: 9}
+  - {name: Squats (bar), sets: 3, reps: [10, 10], weight_kg: 34}

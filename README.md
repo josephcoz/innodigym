@@ -20,15 +20,16 @@ macOS will ask to allow Bluetooth for the terminal on first use.
 ```
 ./workout              # today's session, from the schedule in plans/program.yaml
 ./workout a            # a specific one: a = Lift A (Mon), b = Lift B (Wed), c = Lift C (Fri)
-./workout --dry-run    # no machine, simulated reps
+./workout a --test     # real machine, every set at 5 kg, throwaway log
+./workout --dry-run    # no machine; Enter stands in for the handle button
 ```
 
 With no argument it starts the lift scheduled for today. On a ruck or rest day it shows that
 day's note and offers a lift missed earlier in the week. Running it again the same day picks the
 session back up where the log left off.
 
-For each set the runner sets the weight, waits for Enter or the handle button to load, counts
-reps from the machine, and unloads when you press Enter or the handle button again. Sets are
+For each set the runner sets the weight and waits. You press the handle button to load, it
+counts reps from the machine, and the set ends when you press the button again. Sets are
 logged to `logs/sessions.jsonl`; next session's weight goes up by `step_kg` once every set hits
 the top of its rep range. Settings (weight ceiling, rest time, start date) are in
 `plans/program.yaml`.
@@ -39,7 +40,7 @@ the top of its rep range. Settings (weight ceiling, rest time, start date) are i
 .venv/bin/python -m innodigym.cli scan                      # find the machine ("P1 MAX")
 .venv/bin/python -m innodigym.cli info "P1 MAX"             # list services and characteristics
 .venv/bin/python -m innodigym.cli set-weight "P1 MAX" 20 --max-kg 30
-.venv/bin/python -m innodigym.cli watch "P1 MAX" --load     # load, show live rep counts, unload
+.venv/bin/python -m innodigym.cli watch "P1 MAX"            # show load state and live rep counts
 .venv/bin/python -m innodigym.cli unload "P1 MAX"
 .venv/bin/python -m unittest discover -s tests -t .          # tests
 ```
@@ -48,6 +49,10 @@ Only one app can hold the machine at a time: close VT Fit on the Mac and phone f
 
 ## Safety
 
-The machine is a motor that pulls up to 75 kg per side. The client sends only commands seen from
-the official app (plus one telemetry query, noted in PROTOCOL.md), never firmware or settings
-commands, and refuses weights above the `--max-kg` ceiling.
+The machine is a motor that pulls up to 75 kg per side.
+
+- **The software never turns resistance on.** Only the person does, with the button on the handle
+  or the machine. The load command is deliberately not implemented.
+- The weight and mode are never changed while the machine is loaded.
+- Only commands documented in PROTOCOL.md are sent; never firmware or settings commands.
+- Weights above `max_kg` are refused.

@@ -39,7 +39,7 @@ Everything here was observed on Joe's own machine. Status tags: **observed** (se
 | `05 08 hh ll` | Eccentric mode with weight | observed |
 | `05 0A hh ll` | Chain mode with weight | observed |
 | `05 0D hh ll` | Speed mode with weight | observed |
-| `05 04` | Load (resistance on) | observed; sent by our script and acknowledged |
+| `05 04` | Load (resistance on) | observed. **Never send**: the person loads with the handle button (see README, Safety) |
 | `05 02` | Unload | observed; sent by our script and acknowledged |
 | `09 04` | Request one telemetry frame | **inferred**, not seen from VT Fit (its log omits it). Joe approved trying it on 2026-10-10; the machine answers each request with one `09 04` frame |
 | `03 01 01 00 00 uu` | Unit setting, `uu` 1 = lb, 0 = kg | observed. Settings command: do not send |
@@ -64,7 +64,7 @@ Weight is a big-endian 16-bit count of 0.1 kg (observed from 5 kg up to 50 kg: 3
 | Offset | Field | Status |
 |---|---|---|
 | 2, 3 | Left / right state: `02` unloaded, `04` loaded | observed |
-| 4, 5 | Left / right mode (`06` = standard) | observed for standard only |
+| 4, 5 | Left / right mode (`06` = standard, `08` = eccentric) | observed for both |
 | 8-9, 10-11 | Left / right set weight, 0.1 kg, big-endian | observed |
 | 12-13, 14-15 | Left / right weight last loaded (0 until the first load after connect) | inferred |
 | 16-17, 18-19 | Left / right rep count, running total that does not reset per set | observed: +3 left, +5 right matched Joe's reps; again +2 / +3 from our own script |
@@ -88,6 +88,9 @@ still held the connection, which is how we know it is polled rather than pushed.
 - Subscribing to `FFF1` and sending nothing for 20 s produced no notifications.
 
 ## Never send
+
+The load command `05 04`, and any weight or mode change while the machine reports loaded: only
+the person turns resistance on.
 
 Firmware/OTA commands (the app's `0xD1/0xD3/0xD5/0xD7` family) and any limit/config command,
 including the unit setting above.
