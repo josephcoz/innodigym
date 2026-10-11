@@ -1,0 +1,138 @@
+{
+  "Flat bench press (long bar)": {
+    "source_name": "Barbell Bench Press - Medium Grip",
+    "equipment": "barbell",
+    "images": [
+      "barbell-bench-press-medium-grip-0.jpg",
+      "barbell-bench-press-medium-grip-1.jpg"
+    ]
+  },
+  "Incline press (bench ~30°)": {
+    "source_name": "Barbell Incline Bench Press - Medium Grip",
+    "equipment": "barbell",
+    "images": [
+      "barbell-incline-bench-press-medium-grip-0.jpg",
+      "barbell-incline-bench-press-medium-grip-1.jpg"
+    ]
+  },
+  "Seated shoulder press": {
+    "source_name": "Seated Cable Shoulder Press",
+    "equipment": "cable",
+    "images": [
+      "seated-cable-shoulder-press-0.jpg",
+      "seated-cable-shoulder-press-1.jpg"
+    ]
+  },
+  "Lateral raises (one handle)": {
+    "source_name": "Side Lateral Raise",
+    "equipment": "dumbbell",
+    "images": [
+      "side-lateral-raise-0.jpg",
+      "side-lateral-raise-1.jpg"
+    ]
+  },
+  "Overhead triceps extension": {
+    "source_name": "Cable Rope Overhead Triceps Extension",
+    "equipment": "cable",
+    "images": [
+      "cable-rope-overhead-triceps-extension-0.jpg",
+      "cable-rope-overhead-triceps-extension-1.jpg"
+    ]
+  },
+  "Romanian deadlift (bar)": {
+    "source_name": "Romanian Deadlift",
+    "equipment": "barbell",
+    "images": [
+      "romanian-deadlift-0.jpg",
+      "romanian-deadlift-1.jpg"
+    ]
+  },
+  "Seated row": {
+    "source_name": "Seated Cable Rows",
+    "equipment": "cable",
+    "images": [
+      "seated-cable-rows-0.jpg",
+      "seated-cable-rows-1.jpg"
+    ]
+  },
+  "Single-arm high-to-low pulldown": {
+    "source_name": "One Arm Lat Pulldown",
+    "equipment": "cable",
+    "images": [
+      "one-arm-lat-pulldown-0.jpg",
+      "one-arm-lat-pulldown-1.jpg"
+    ]
+  },
+  "Face pulls": {
+    "source_name": "Face Pull",
+    "equipment": "cable",
+    "images": [
+      "face-pull-0.jpg",
+      "face-pull-1.jpg"
+    ]
+  },
+  "Bar curls": {
+    "source_name": "Standing Biceps Cable Curl",
+    "equipment": "cable",
+    "images": [
+      "standing-biceps-cable-curl-0.jpg",
+      "standing-biceps-cable-curl-1.jpg"
+    ]
+  },
+  "Single-arm curls": {
+    "source_name": "Standing One-Arm Cable Curl",
+    "equipment": "cable",
+    "images": [
+      "standing-one-arm-cable-curl-0.jpg",
+      "standing-one-arm-cable-curl-1.jpg"
+    ]
+  },
+  "Squats (bar)": {
+    "source_name": "Barbell Squat",
+    "equipment": "barbell",
+    "images": [
+      "barbell-squat-0.jpg",
+      "barbell-squat-1.jpg"
+    ]
+  },
+  "Cable chest fly": {
+    "source_name": "Cable Crossover",
+    "equipment": "cable",
+    "images": [
+      "cable-crossover-0.jpg",
+      "cable-crossover-1.jpg"
+    ]
+  },
+  "Curl + triceps pushdown superset: Curl": {
+    "source_name": "Standing Biceps Cable Curl",
+    "equipment": "cable",
+    "images": [
+      "standing-biceps-cable-curl-0.jpg",
+      "standing-biceps-cable-curl-1.jpg"
+    ]
+  },
+  "Curl + triceps pushdown superset: Triceps pushdown": {
+    "source_name": "Triceps Pushdown",
+    "equipment": "cable",
+    "images": [
+      "triceps-pushdown-0.jpg",
+      "triceps-pushdown-1.jpg"
+    ]
+  },
+  "Split squats": {
+    "source_name": "Split Squat with Dumbbells",
+    "equipment": "dumbbell",
+    "images": [
+      "split-squat-with-dumbbells-0.jpg",
+      "split-squat-with-dumbbells-1.jpg"
+    ]
+  },
+  "Cable crunches": {
+    "source_name": "Cable Crunch",
+    "equipment": "cable",
+    "images": [
+      "cable-crunch-0.jpg",
+      "cable-crunch-1.jpg"
+    ]
+  }
+}

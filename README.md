@@ -57,10 +57,14 @@ The machine is a motor that pulls up to 75 kg per side.
 - Only commands documented in PROTOCOL.md are sent; never firmware or settings commands.
 - Weights above `max_kg` are refused.
 
+## Pictures
+
+`pictures/` holds a start and a finish photo for every movement in the plans, and
+`pictures/index.json` maps each movement name to its two files. They come from
+[yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, Unlicense).
+Cable versions are used where that set has one; the rest are the free-weight equivalent.
+
 ## Later
 
-- A local web UI (served on localhost) instead of the terminal: current exercise, weight, target
-  and live rep count, with a picture of each exercise in one consistent style.
-- Picture sources to evaluate when building it (recalled, not yet checked for coverage of cable
-  exercises or for licence): the public-domain `yuhonas/free-exercise-db` dataset on GitHub, the
-  wger exercise database, and ExerciseDB.
+- A local web UI (served on localhost) instead of the terminal: current exercise, its picture,
+  weight, target and live rep count.
