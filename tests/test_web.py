@@ -103,6 +103,11 @@ class Requests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/static/app.js")).status, 200)
         self.assertEqual((await self.client.get("/pictures/index.json")).status, 200)
 
+    async def test_serves_the_spoken_phrases(self):
+        reply = await self.client.get("/sounds/ja.mp3")
+        self.assertEqual((reply.status, reply.content_type), (200, "audio/mpeg"))
+        self.assertEqual((await self.client.get("/sounds/mi.mp3")).status, 404)  # no approved clip, nothing served
+
 
 class RestartingMachine(FakeMachine):
     """A machine whose rep total starts again from zero each time it is loaded."""
@@ -147,6 +152,8 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             await self.until(lambda s: s.get("phase") == "ready")
             state = self.display.state
             self.assertEqual(state["title"], "Monday · Test")
+            # The page hears which phrase it will be from the start, while its sound can still be fetched.
+            self.assertEqual(state["praise"]["audio"]["file"], "ja.mp3")
             self.assertEqual((state["set"]["number"], state["set"]["of"], state["set"]["kg"]), (1, 2, 10))
             self.assertIsNone(state["set"]["callout"])  # a standard set has no reminder
             self.assertEqual(state["exercise"]["index"], 1)

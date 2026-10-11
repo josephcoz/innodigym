@@ -49,7 +49,8 @@ counts as the numbers to beat.
 
 When the session is complete the page says "great job" in a language from somewhere in the
 world (`plans/praise.yaml`: the phrase, how to say it, what it means; a different one each
-session) over a burst of confetti, and shows one note about the session.
+session) over a burst of confetti, and shows one note about the session. Most phrases have a
+speaker button beside "Say it" that plays the phrase; see [Sounds](#sounds).
 
 The note is worked out from the log by fixed rules in `innodigym/analysis.py`, with no AI and
 nothing sent anywhere. The rules run in order and the first with something to say wins: a weight
@@ -119,3 +120,38 @@ Cable versions are used where that set has one; the rest are the free-weight equ
 
 The page's fonts (Barlow, SIL Open Font License) are bundled in `innodigym/static/fonts/` so it
 works offline.
+
+## Sounds
+
+`sounds/` holds a short clip for 27 of the 34 phrases in `plans/praise.yaml`, and each phrase's
+`audio` entry says what its clip is. The page plays the stored file when the speaker button is
+pressed; nothing is spoken on its own, and no speech model runs during a workout. Joe listened
+to every candidate on 2026-10-11 and chose these. A phrase with no clip he approved has no
+button: Māori, Irish, Hawaiian, Tongan and Scottish Gaelic had nothing usable, and the Welsh
+and Amharic clips were turned down.
+
+Four are recordings of native speakers from Wikimedia Commons, trimmed, levelled and converted
+to mp3:
+
+| Phrase | Speaker | Licence | Source |
+|---|---|---|---|
+| French, "Chapeau !" | Poslovitch | CC0 | [LL-Q150 (fra)-Poslovitch-chapeau.wav](https://commons.wikimedia.org/wiki/File:LL-Q150_(fra)-Poslovitch-chapeau.wav) |
+| German, "Stark!" | Jeuwre | CC BY-SA 4.0 | [De-stark2.ogg](https://commons.wikimedia.org/wiki/File:De-stark2.ogg) |
+| Italian, "Grande!" | LangPao | CC BY-SA 4.0 | [LL-Q652 (ita)-LangPao-grande.wav](https://commons.wikimedia.org/wiki/File:LL-Q652_(ita)-LangPao-grande.wav) |
+| Finnish, "Hyvä!" | Seqv | CC0 | [LL-Q1412 (fin)-Seqv-hyvä.wav](https://commons.wikimedia.org/wiki/File:LL-Q1412_(fin)-Seqv-hyv%C3%A4.wav) |
+
+The other 23 are computer voices, marked "Computer voice" on the page:
+
+- **Mac voices** (`say`), for personal use under Apple's licence: Japanese (Kyoko), Hindi
+  (Lekha), Korean (Yuna), Dutch (Xander), Mandarin (Tingting), Turkish (Yelda), Hebrew (Carmit),
+  Thai (Kanya), Polish (Zosia), Swedish (Alva), Arabic (Majed), Greek (Melina), Indonesian
+  (Damayanti), Hungarian (Tünde). The Arabic voice speaks standard Arabic, not Egyptian.
+- **Meta's open MMS model** (`facebook/mms-tts-…`, CC BY-NC 4.0, non-commercial): Swahili,
+  Russian, Spanish, Persian, Samoan, Yoruba, Portuguese, Tagalog, Icelandic.
+
+`tools/praise_audio.py` makes the computer-voice clips, for auditioning a new phrase or remaking
+one. It writes to a folder you name, never straight into `sounds/`, because a remade clip is a
+new clip and needs a listen first. `workout` never runs it.
+
+The licences cover private use. Passing the repo on to anyone else would mean dropping the
+non-commercial clips or checking their terms, and keeping the credits above.

@@ -11,7 +11,7 @@ import secrets
 
 from aiohttp import web
 
-from .workout import PICTURES, Console
+from .workout import PICTURES, SOUNDS, Console
 
 STATIC = pathlib.Path(__file__).resolve().parent / "static"
 
@@ -120,6 +120,7 @@ class WebApp:
         app.router.add_post("/command", self._command)
         app.router.add_static("/static/", STATIC)
         app.router.add_static("/pictures/", PICTURES)
+        app.router.add_static("/sounds/", SOUNDS)
         return app
 
     async def start(self) -> str:

@@ -1,7 +1,8 @@
 import datetime as dt
+import re
 import unittest
 
-from innodigym.workout import (PoseTracker, counted_reps, effort_text, expected_travel, load_yaml, movements, next_kg,
+from innodigym.workout import (SOUNDS, PoseTracker, counted_reps, effort_text, expected_travel, load_yaml, movements, next_kg,
                                plan_for_today, praise_for, praise_list, reps_text, sets_done_today, sets_for,
                                started_today, week_number)
 
@@ -128,6 +129,29 @@ class Poses(unittest.TestCase):
         self.assertEqual(tracker.travel, 400)
 
 
+def mp3_seconds(data: bytes) -> float:
+    """How long an mp3 plays, by walking its frames. Fails on anything that is not one."""
+    rates = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}  # by MPEG version bits
+    kbps = {True: (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320),
+            False: (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)}  # layer III; True is MPEG 1
+    at = 0
+    if data[:3] == b"ID3":  # a tag in front: its length is four 7-bit bytes
+        at = 10 + (data[6] << 21 | data[7] << 14 | data[8] << 7 | data[9])
+    seconds, frames = 0.0, 0
+    while at + 4 <= len(data):
+        head = int.from_bytes(data[at:at + 4], "big")
+        version, layer, bitrate, rate, padding = head >> 19 & 3, head >> 17 & 3, head >> 12 & 15, head >> 10 & 3, head >> 9 & 1
+        if head >> 21 != 0x7FF or version == 1 or layer != 1 or bitrate in (0, 15) or rate == 3:
+            raise ValueError(f"not an mp3 frame at byte {at}")
+        samples = 1152 if version == 3 else 576
+        at += samples // 8 * kbps[version == 3][bitrate] * 1000 // rates[version][rate] + padding
+        seconds += samples / rates[version][rate]
+        frames += 1
+    if at != len(data) or not frames:
+        raise ValueError("the last frame is cut short")
+    return seconds
+
+
 class Praise(unittest.TestCase):
     """The "great job" shown when a session is completed."""
 
@@ -139,8 +163,31 @@ class Praise(unittest.TestCase):
                 self.assertTrue(isinstance(entry.get(field), str) and entry[field].strip(), (entry, field))
             self.assertRegex(entry["say"], r"^[A-Za-z][A-Za-z -]*$", entry["text"])  # sayable from plain letters
             self.assertRegex(entry["lang"], r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$", entry["text"])
-            self.assertLessEqual(set(entry), {"text", "say", "language", "lang", "meaning", "note"}, entry["text"])
+            self.assertLessEqual(set(entry), {"text", "say", "language", "lang", "meaning", "note", "audio"}, entry["text"])
         self.assertEqual(len({entry["text"] for entry in phrases}), len(phrases))
+
+    def test_every_speaker_button_has_a_real_clip_and_a_credit(self):
+        spoken = [entry["audio"] for entry in praise_list() if "audio" in entry]
+        self.assertTrue(spoken)
+        for audio in spoken:
+            self.assertEqual(set(audio), {"file", "kind", "by", "source", "licence"}, audio)
+            self.assertTrue(all(isinstance(value, str) and value.strip() for value in audio.values()), audio)
+            self.assertRegex(audio["file"], r"^[A-Za-z-]+\.mp3$")
+            self.assertIn(audio["kind"], ("human", "voice"))
+            if audio["kind"] == "human":  # a person's recording says where it came from
+                self.assertRegex(audio["source"], r"^https://")
+            else:  # a computer voice says what tools/praise_audio.py makes it with
+                self.assertTrue(audio["source"] == "macOS say" or re.match(r"facebook/mms-tts-[a-z]{3}$", audio["source"]), audio)
+            seconds = mp3_seconds((SOUNDS / audio["file"]).read_bytes())
+            self.assertTrue(0.3 <= seconds <= 6, (audio["file"], seconds))
+        # Nothing in the folder that the list does not name, so no clip is kept that nobody approved.
+        self.assertEqual(sorted(path.name for path in SOUNDS.iterdir()), sorted(audio["file"] for audio in spoken))
+
+    def test_the_clip_check_refuses_what_is_not_an_mp3(self):
+        whole = (SOUNDS / "ja.mp3").read_bytes()
+        for broken in (b"", b"RIFF" + bytes(400), whole[:-7]):
+            with self.assertRaises(ValueError):
+                mp3_seconds(broken)
 
     def test_a_new_phrase_each_session_and_the_same_one_all_day(self):
         phrases, history, picked = praise_list(), [], []

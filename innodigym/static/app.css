@@ -142,7 +142,9 @@ input[type="number"] { width: 110px; height: 52px; font: inherit; font-size: 28p
 /* The bundled fonts only cover Latin letters, so the phrase uses the system's, which cover every script. */
 .praise { font-family: system-ui, -apple-system, "Helvetica Neue", sans-serif; font-weight: 700; font-size: 104px;
           line-height: 1.15; text-align: left; }
-.praise-say { font-size: 34px; font-weight: 600; color: var(--accent); }
+.praise-say { display: flex; align-items: center; gap: 18px; font-size: 34px; font-weight: 600; color: var(--accent); }
+button.speaker { flex: none; width: 56px; height: 56px; padding: 0; display: grid; place-items: center; }
+button.speaker svg { width: 30px; height: 30px; }
 .insight { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 14px 22px;
            background: var(--ground); border-left: 6px solid var(--accent); }
 .insight strong { font-size: 34px; font-weight: 600; line-height: 1.15; }

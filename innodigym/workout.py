@@ -22,6 +22,7 @@ from .device import ECCENTRIC_MIN_KG
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLANS = ROOT / "plans"
 PICTURES = ROOT / "pictures"
+SOUNDS = ROOT / "sounds"
 LOG = ROOT / "logs" / "sessions.jsonl"
 POLL_SECONDS = 0.3
 
@@ -841,8 +842,11 @@ class Session:
     async def run(self) -> None:
         exercises = self.plan["exercises"]
         finished: set[int] = set()
+        # The phrase for the end is sent now, so the page can fetch its sound while there is still
+        # something to fetch it from: the page stops being served seconds after the session ends.
+        praise = praise_for(self.history, self.today)
         self.show(f"{self.plan['name']} — week {self.week}, {self.today}",
-                  title=session_title(self.today, self.plan), week=self.week, phase="starting")
+                  title=session_title(self.today, self.plan), week=self.week, phase="starting", praise=praise)
         try:
             for index, exercise in enumerate(exercises):
                 self.show(None, exercises=self._exercise_list(index, finished))
@@ -851,7 +855,6 @@ class Session:
             from . import analysis  # here, not at the top: it is built on this module
 
             self._save()
-            praise = praise_for(self.history, self.today)
             # One thing to take from today, worked out from the log by fixed rules.
             insight = analysis.top_insight(analysis.session_facts(
                 read_history(self.log_path), skipped_today(self.skip_path, self.today), self.plan, self.program,

@@ -9,6 +9,8 @@ let state = {};
 let frame = 0; // which of the two photos is showing between sets
 let fixing = false;
 let audio = null;
+let clip = null; // today's "great job", spoken
+let clipFile = null;
 
 function send(action, value) {
   fetch(`/command?t=${encodeURIComponent(token)}`, {
@@ -48,6 +50,26 @@ function button(text, onClick, className) {
 addEventListener("pointerdown", () => {
   if (!audio && window.AudioContext) audio = new AudioContext();
 }, { once: true });
+
+// The spoken phrase is fetched as soon as the program says which one it will be and kept in memory:
+// by the time it is shown, the program is seconds from stopping and there is nothing left to fetch from.
+function loadClip() {
+  const file = state.praise && state.praise.audio && state.praise.audio.file;
+  if (!file || file === clipFile) return;
+  clipFile = file;
+  fetch(`/sounds/${file}`)
+    .then((reply) => (reply.ok ? reply.blob() : Promise.reject()))
+    .then((blob) => { clip = new Audio(URL.createObjectURL(blob)); render(); })
+    .catch(() => { clipFile = null; });
+}
+
+function speaker() {
+  const node = button("", () => { clip.currentTime = 0; clip.play().catch(() => {}); }, "speaker");
+  node.setAttribute("aria-label", "Hear it said");
+  node.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/>'
+    + '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  return node;
+}
 
 function beep() {
   if (!audio) return;
@@ -355,9 +377,13 @@ function renderOverlay() {
       const phrase = element("div", praise.text, "praise");
       phrase.lang = praise.lang; // the right letter shapes, and right-to-left where the script is
       phrase.dir = "auto";
-      nodes.push(element("div", "Session complete", "label"), phrase,
-        element("div", `Say it: ${praise.say}`, "praise-say"),
-        element("p", [praise.language, `“${praise.meaning}”`, praise.note].filter(Boolean).join(" · "), "sub"));
+      const say = element("div", undefined, "praise-say");
+      say.append(element("span", `Say it: ${praise.say}`));
+      const spoken = praise.audio && clip && clipFile === praise.audio.file; // no clip in hand, no button
+      if (spoken) say.append(speaker());
+      const sound = spoken && (praise.audio.kind === "human" ? `Recorded by ${praise.audio.by}` : "Computer voice");
+      nodes.push(element("div", "Session complete", "label"), phrase, say,
+        element("p", [praise.language, `“${praise.meaning}”`, praise.note, sound].filter(Boolean).join(" · "), "sub"));
     } else {
       nodes.push(element("h2", "Session complete"));
     }
@@ -452,6 +478,7 @@ if (token) {
     if (before === "timed" && state.phase !== "timed") beep(); // the round's time is up
     if (state.phase === "done" && before !== "done") confetti();
     for (const file of pictures()) new Image().src = `/pictures/${file}`; // warm both frames
+    loadClip();
     render();
     if (FINAL.has(state.phase)) events.close();
   };
