@@ -45,6 +45,15 @@ def movements(exercise: dict) -> list[str]:
     return [f"{exercise['name']}: {part}" for part in parts] if parts else [exercise["name"]]
 
 
+def reps_text(low: int, high: int) -> str:
+    return str(low) if low == high else f"{low}–{high}"
+
+
+def effort_text(week: int) -> str:
+    """How hard to push, from the plan: never to failure."""
+    return "stop with 2–3 good reps left" if week == 1 else "stop with 1–2 good reps left"
+
+
 def counted_reps(left: int, right: int, per_side: bool) -> int:
     if per_side and left and right:
         return min(left, right)
@@ -225,7 +234,7 @@ class Session:
         sent = round(kg * self.program.get("eccentric_kg_factor", 1.0))
         return sent if sent >= ECCENTRIC_MIN_KG else None
 
-    async def _run_set(self, label: str, kg: int, slow: bool, per_side: bool):
+    async def _run_set(self, label: str, kg: int, slow: bool, per_side: bool, target: tuple[int, int]):
         """Run one set. Returns (kg, mode, left reps, right reps), or None to skip the exercise.
 
         kg is the working weight that gets logged; an eccentric set may send a scaled number.
@@ -248,7 +257,10 @@ class Session:
                 continue
             except RuntimeError:
                 continue  # loaded between the check and the command; wait again
-            print(f"  {label}  {sent} kg — press the handle button to load when ready "
+            low, high = target
+            print(f"  {label}  {sent} kg · aim for {reps_text(low, high)} reps"
+                  + (" each side" if per_side else "") + f", {effort_text(self.week)} (not to failure)")
+            print("    Press the handle button to load when ready "
                   "(number = change weight, s = skip exercise, q = quit)")
             command = await self._wait_until(loaded=True)
             if command is None:
@@ -268,7 +280,8 @@ class Session:
             if (left, right) != shown:
                 shown = (left, right)
                 text = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
-                print(f"    reps: {text}", flush=True)
+                goal = "  ← top of the range, that's the set" if counted_reps(left, right, per_side) >= high else ""
+                print(f"    reps: {text} of {reps_text(low, high)}{goal}", flush=True)
         return kg, mode, left, right
 
     async def _back_to_standard(self) -> None:
@@ -300,8 +313,7 @@ class Session:
                 names = movements(exercise)
                 sets, (low, high) = sets_for(exercise, self.week), exercise["reps"]
                 per_side = exercise.get("per_side", False)
-                target = f"{low}" if low == high else f"{low}–{high}"
-                print(f"\n{exercise['name']}: {sets} × {target}" + (" each side" if per_side else "")
+                print(f"\n{exercise['name']}: {sets} × {reps_text(low, high)}" + (" each side" if per_side else "")
                       + (f"  ({exercise['note']})" if exercise.get("note") else ""))
                 done = min(sets_done_today(self.history, name, self.today) for name in names)
                 if done >= sets:
@@ -310,13 +322,13 @@ class Session:
                 if done:
                     print(f"  Resuming after {done} logged set(s).")
                 weights = {name: await self._starting_weight(name, exercise) for name in names}
-                skipped = False
+                skipped, hit_top = False, {}
                 for number in range(done + 1, sets + 1):
                     last = number == sets
                     slow = last and exercise.get("eccentric_last_set", False)
                     for name in names:
                         label = f"Set {number}/{sets}" + (f" {name.split(': ')[1]}" if len(names) > 1 else "")
-                        result = await self._run_set(label, weights[name], slow, per_side)
+                        result = await self._run_set(label, weights[name], slow, per_side, (low, high))
                         if result is None:
                             skipped = True
                             break
@@ -330,12 +342,20 @@ class Session:
                             "mode": mode,
                             "reps": reps, "reps_left": left, "reps_right": right, "target": [low, high],
                         }
-                        print(f"    Logged {reps} reps at {weights[name]} kg.")
+                        verdict = ("top of the range" if reps >= high else "in the range" if reps >= low
+                                   else "under the range; type a lighter weight at the next prompt if it was a grind")
+                        print(f"    Logged {reps} reps at {weights[name]} kg ({verdict}).")
+                        hit_top[name] = hit_top.get(name, True) and reps >= high
                     if skipped:
                         break
                     if not last:
                         await self._rest(self.program["rest_seconds"])
                 self._save()
+                if not skipped and not done and not self.force_kg:
+                    for name in names:
+                        step = self.program["step_kg"]
+                        print(f"  Next time: {weights[name] + step} kg, every set hit {high}." if hit_top.get(name)
+                              else f"  Next time: {weights[name]} kg again, until every set reaches {high}.")
             print("\nSession complete.")
         finally:
             self._save()

@@ -56,3 +56,11 @@ The machine is a motor that pulls up to 75 kg per side.
 - The weight and mode are never changed while the machine is loaded.
 - Only commands documented in PROTOCOL.md are sent; never firmware or settings commands.
 - Weights above `max_kg` are refused.
+
+## Later
+
+- A local web UI (served on localhost) instead of the terminal: current exercise, weight, target
+  and live rep count, with a picture of each exercise in one consistent style.
+- Picture sources to evaluate when building it (recalled, not yet checked for coverage of cable
+  exercises or for licence): the public-domain `yuhonas/free-exercise-db` dataset on GitHub, the
+  wger exercise database, and ExerciseDB.

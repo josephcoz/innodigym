@@ -1,8 +1,8 @@
 import datetime as dt
 import unittest
 
-from innodigym.workout import (counted_reps, load_yaml, movements, next_kg, plan_for_today,
-                               sets_done_today, sets_for, started_today, week_number)
+from innodigym.workout import (counted_reps, effort_text, load_yaml, movements, next_kg, plan_for_today,
+                               reps_text, sets_done_today, sets_for, started_today, week_number)
 
 
 def row(date, exercise, number, kg, reps, sets_planned=3, target=(8, 12)):
@@ -91,6 +91,12 @@ class Plans(unittest.TestCase):
         superset = load_yaml("lift_c")["exercises"][3]
         self.assertEqual(movements(superset), ["Curl + triceps pushdown superset: Curl",
                                                "Curl + triceps pushdown superset: Triceps pushdown"])
+
+    def test_targets(self):
+        self.assertEqual(reps_text(8, 12), "8–12")
+        self.assertEqual(reps_text(10, 10), "10")
+        self.assertIn("2–3", effort_text(1))
+        self.assertIn("1–2", effort_text(2))
 
     def test_counted_reps(self):
         self.assertEqual(counted_reps(10, 10, False), 10)  # bar: both cables move
