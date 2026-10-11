@@ -259,11 +259,22 @@ def main() -> None:
     p_watch.add_argument("--duration", type=float, default=45.0)
     p_watch.add_argument("--load", action="store_true")
 
+    p_workout = sub.add_parser("workout", help="run a guided session from plans/")
+    p_workout.add_argument("session", choices=["a", "b", "c"])
+    p_workout.add_argument("--dry-run", action="store_true", help="no machine; simulated reps")
+
     args = parser.parse_args()
     if args.command == "scan":
         asyncio.run(scan(args.scan_seconds, args.all))
     elif args.command == "info":
         asyncio.run(info(args.target, args.scan_seconds))
+    elif args.command == "workout":
+        from . import workout
+
+        try:
+            asyncio.run(workout.main(args.session, args.dry_run))
+        except KeyboardInterrupt:
+            print("\nInterrupted.")
     elif args.command == "set-weight":
         asyncio.run(set_weight(args.target, args.scan_seconds, args.kg, args.mode, args.max_kg))
     elif args.command == "unload":

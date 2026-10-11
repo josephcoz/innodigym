@@ -10,10 +10,23 @@ The protocol was worked out from the owner's own machine and app session. See
 
 ```
 python3 -m venv .venv
-.venv/bin/pip install bleak
+.venv/bin/pip install -r requirements.txt
 ```
 
 macOS will ask to allow Bluetooth for the terminal on first use.
+
+## Workouts
+
+```
+./workout a            # Lift A (Mon); b = Lift B (Wed), c = Lift C (Fri)
+./workout a --dry-run  # no machine, simulated reps
+```
+
+For each set the runner sets the weight, waits for Enter or the handle button to load, counts
+reps from the machine, and unloads when you press Enter or the handle button again. Sets are
+logged to `logs/sessions.jsonl`; next session's weight goes up by `step_kg` once every set hits
+the top of its rep range. Settings (weight ceiling, rest time, start date) are in
+`plans/program.yaml`.
 
 ## Commands
 
@@ -23,7 +36,7 @@ macOS will ask to allow Bluetooth for the terminal on first use.
 .venv/bin/python -m innodigym.cli set-weight "P1 MAX" 20 --max-kg 30
 .venv/bin/python -m innodigym.cli watch "P1 MAX" --load     # load, show live rep counts, unload
 .venv/bin/python -m innodigym.cli unload "P1 MAX"
-.venv/bin/python -m unittest tests/test_ble.py               # frame tests against captured bytes
+.venv/bin/python -m unittest discover -s tests -t .          # tests
 ```
 
 Only one app can hold the machine at a time: close VT Fit on the Mac and phone first.

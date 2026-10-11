@@ -1,0 +1,9 @@
+# Settings for the workout runner.
+device: P1 MAX          # Bluetooth name (or the device ID from `cli.py scan`)
+start_date: 2026-10-12  # week 1 starts here; "sets_from_week_2" kicks in 7 days later
+max_kg: 40              # the runner refuses to set anything heavier; raise it deliberately
+step_kg: 2              # added next session once every set hits the top of the rep range
+rest_seconds: 90
+# The plan's "eccentric" cue is about tempo (lower over ~3 s). The machine's own Eccentric mode
+# changes the force on the way down; leave this off until it has been tried at a light weight.
+use_eccentric_mode: false
