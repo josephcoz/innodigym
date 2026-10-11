@@ -2,7 +2,8 @@ import datetime as dt
 import unittest
 
 from innodigym.workout import (PoseTracker, counted_reps, effort_text, expected_travel, load_yaml, movements, next_kg,
-                               plan_for_today, reps_text, sets_done_today, sets_for, started_today, week_number)
+                               plan_for_today, praise_for, praise_list, reps_text, sets_done_today, sets_for,
+                               started_today, week_number)
 
 
 def row(date, exercise, number, kg, reps, sets_planned=3, target=(8, 12)):
@@ -125,6 +126,32 @@ class Poses(unittest.TestCase):
         tracker = PoseTracker("short")
         self.poses(tracker, [10, 200, 410, 30])
         self.assertEqual(tracker.travel, 400)
+
+
+class Praise(unittest.TestCase):
+    """The "great job" shown when a session is completed."""
+
+    def test_every_phrase_is_complete(self):
+        phrases = praise_list()
+        self.assertGreaterEqual(len(phrases), 20)
+        for entry in phrases:
+            for field in ("text", "say", "language", "lang", "meaning"):
+                self.assertTrue(isinstance(entry.get(field), str) and entry[field].strip(), (entry, field))
+            self.assertRegex(entry["say"], r"^[A-Za-z][A-Za-z -]*$", entry["text"])  # sayable from plain letters
+            self.assertRegex(entry["lang"], r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$", entry["text"])
+            self.assertLessEqual(set(entry), {"text", "say", "language", "lang", "meaning", "note"}, entry["text"])
+        self.assertEqual(len({entry["text"] for entry in phrases}), len(phrases))
+
+    def test_a_new_phrase_each_session_and_the_same_one_all_day(self):
+        phrases, history, picked = praise_list(), [], []
+        for n in range(len(phrases) + 1):
+            today = dt.date(2026, 10, 12) + dt.timedelta(days=2 * n)
+            pick = praise_for(history, today)
+            history.append(row(today.isoformat(), "Seated row", 1, 30, 12))
+            self.assertEqual(praise_for(history, today), pick)  # a refresh or a resume shows it again
+            picked.append(pick["text"])
+        self.assertEqual(len(set(picked[:-1])), len(phrases))  # no repeats until the list has gone round
+        self.assertEqual(picked[-1], picked[0])
 
 
 class Plans(unittest.TestCase):

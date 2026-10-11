@@ -135,3 +135,12 @@ input[type="number"] { width: 110px; height: 52px; font: inherit; font-size: 28p
 .panel ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 22px; }
 .panel li strong { display: block; font-weight: 600; }
 .panel li span { color: var(--muted); }
+/* Session complete: "great job" in someone's language, then what to take from today. */
+.panel.done { width: 1100px; gap: 16px; padding: 40px 56px; }
+.panel.done ul { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; padding-top: 16px;
+                 border-top: 2px solid var(--line); font-size: 20px; }
+/* The bundled fonts only cover Latin letters, so the phrase uses the system's, which cover every script. */
+.praise { font-family: system-ui, -apple-system, "Helvetica Neue", sans-serif; font-weight: 700; font-size: 104px;
+          line-height: 1.15; text-align: left; }
+.praise-say { font-size: 34px; font-weight: 600; color: var(--accent); }
+.confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

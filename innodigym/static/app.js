@@ -61,6 +61,45 @@ function beep() {
   tone.stop(audio.currentTime + 0.6);
 }
 
+// Confetti for a finished session: one burst, drawn over the page, then gone.
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = $("confetti");
+  const ink = canvas.getContext("2d");
+  const colors = ["#f4a93a", "#f2f4f6", "#5fb8a8", "#e2647a", "#7aa7e8"];
+  const random = (low, high) => low + Math.random() * (high - low);
+  const pieces = Array.from({ length: 140 }, (_, i) => ({
+    x: random(0, 1440), y: random(-420, -20), wide: random(8, 16), tall: random(5, 11),
+    drift: random(-60, 60), fall: random(200, 420), spin: random(-5, 5), angle: random(0, Math.PI),
+    sway: random(0, Math.PI * 2), color: colors[i % colors.length],
+  }));
+  canvas.hidden = false;
+  ink.setTransform(2, 0, 0, 2, 0, 0); // drawn at twice the stage's 1440 × 900 so it stays crisp
+  let last = performance.now();
+  function draw(now) {
+    const step = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    ink.clearRect(0, 0, 1440, 900);
+    let falling = false;
+    for (const piece of pieces) {
+      piece.sway += step * 3;
+      piece.x += (piece.drift + Math.sin(piece.sway) * 60) * step;
+      piece.y += piece.fall * step;
+      piece.angle += piece.spin * step;
+      if (piece.y < 920) falling = true;
+      ink.save();
+      ink.translate(piece.x, piece.y);
+      ink.rotate(piece.angle);
+      ink.fillStyle = piece.color;
+      ink.fillRect(-piece.wide / 2, -piece.tall / 2, piece.wide, piece.tall * Math.abs(Math.cos(piece.sway)) + 1); // flutter
+      ink.restore();
+    }
+    if (falling) requestAnimationFrame(draw);
+    else canvas.hidden = true;
+  }
+  requestAnimationFrame(draw);
+}
+
 function pictures() {
   const fromSet = state.set && state.set.pictures;
   return fromSet && fromSet.length ? fromSet : (state.exercise && state.exercise.pictures) || [];
@@ -311,7 +350,17 @@ function renderOverlay() {
     nodes.push(element("h2", "Starting weight"), element("p", prompt.text.replace(/:$/, ".")),
       numberForm("kg", "Set weight", 75, (value) => send("answer", value)));
   } else if (phase === "done") {
-    nodes.push(element("h2", "Session complete"));
+    const praise = state.praise;
+    if (praise) {
+      const phrase = element("div", praise.text, "praise");
+      phrase.lang = praise.lang; // the right letter shapes, and right-to-left where the script is
+      phrase.dir = "auto";
+      nodes.push(element("div", "Session complete", "label"), phrase,
+        element("div", `Say it: ${praise.say}`, "praise-say"),
+        element("p", [praise.language, `“${praise.meaning}”`, praise.note].filter(Boolean).join(" · "), "sub"));
+    } else {
+      nodes.push(element("h2", "Session complete"));
+    }
     const list = element("ul");
     for (const item of state.summary || []) {
       const row = element("li");
@@ -329,6 +378,7 @@ function renderOverlay() {
   // Rebuilding a number form on every update would wipe what is being typed.
   const key = `${phase}:${prompt ? prompt.kind : ""}:${nodes.length}:${(state.summary || []).length}`;
   if (panel.dataset.key !== key || phase !== "ask") {
+    panel.className = `panel${phase === "done" ? " done" : ""}`;
     panel.replaceChildren(...nodes);
     panel.dataset.key = key;
     if (phase === "ask") panel.querySelector("input").focus();
@@ -395,6 +445,7 @@ if (token) {
     const before = state.phase;
     state = JSON.parse(message.data);
     if (before === "timed" && state.phase !== "timed") beep(); // the round's time is up
+    if (state.phase === "done" && before !== "done") confetti();
     for (const file of pictures()) new Image().src = `/pictures/${file}`; // warm both frames
     render();
     if (FINAL.has(state.phase)) events.close();

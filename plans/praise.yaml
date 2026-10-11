@@ -1,0 +1,39 @@
+# "Great job" from around the world. One is shown when a session is completed: the same one all
+# day, the next one the next session, round and round in this order (kept mixed on purpose).
+#   text      the phrase in its own script
+#   say       how to say it, in plain English letters, capitals on the stressed syllable
+#   language  the language's name
+#   lang      its language tag, so the page picks the right letter shapes and writing direction
+#   meaning   what it means, word for word where that is the charm of it
+#   note      optional: where you hear it
+phrases:
+  - {text: "お疲れ様でした", say: "oh-tsoo-kah-reh-sah-mah desh-tah", language: Japanese, lang: ja, meaning: "You've worked hard", note: "said after practice"}
+  - {text: "Chapeau !", say: "sha-POH", language: French, lang: fr, meaning: "Hats off", note: "cycling's salute for a big ride"}
+  - {text: "Kazi nzuri!", say: "KAH-zee n-ZOO-ree", language: Swahili, lang: sw, meaning: "Good work"}
+  - {text: "शाबाश", say: "shah-BAHSH", language: Hindi, lang: hi, meaning: "Well done", note: "shouted on cricket pitches"}
+  - {text: "Ka pai!", say: "kah pie", language: Māori, lang: mi, meaning: "Well done"}
+  - {text: "Молодец!", say: "muh-lah-DYETS", language: Russian, lang: ru, meaning: "Well done"}
+  - {text: "¡Buen trabajo!", say: "bwen trah-BAH-ho", language: Spanish, lang: es, meaning: "Good work"}
+  - {text: "수고했어요", say: "soo-go-heh-ssuh-yo", language: Korean, lang: ko, meaning: "You worked hard"}
+  - {text: "Lekker bezig!", say: "LEK-ker BAY-zikh", language: Dutch, lang: nl, meaning: "Going strong", note: "said to anyone training"}
+  - {text: "خسته نباشید", say: "khas-TEH nah-bah-SHEED", language: Persian, lang: fa, meaning: "May you not be tired", note: "said after hard work"}
+  - {text: "Mālō lava!", say: "MAH-loh LAH-vah", language: Samoan, lang: sm, meaning: "Well done indeed"}
+  - {text: "Stark!", say: "shtark", language: German, lang: de, meaning: "Strong!"}
+  - {text: "干得好", say: "gahn duh how", language: Mandarin, lang: zh-Hans, meaning: "Well done"}
+  - {text: "Maith thú!", say: "mah hoo", language: Irish, lang: ga, meaning: "Good on you"}
+  - {text: "Helal olsun!", say: "heh-LAHL ol-SOON", language: Turkish, lang: tr, meaning: "You earned it"}
+  - {text: "Mandou bem!", say: "mahn-DOH bayn", language: Portuguese (Brazil), lang: pt-BR, meaning: "You nailed it"}
+  - {text: "כל הכבוד", say: "kol hah-kah-VOHD", language: Hebrew, lang: he, meaning: "All the honor"}
+  - {text: "Maikaʻi loa!", say: "my-KAH-ee LOH-ah", language: Hawaiian, lang: haw, meaning: "Excellent"}
+  - {text: "Grande!", say: "GRAHN-deh", language: Italian, lang: it, meaning: "Great one!", note: "shouted at athletes"}
+  - {text: "เก่งมาก", say: "geng mahk", language: Thai, lang: th, meaning: "Very skilled!"}
+  - {text: "Dobra robota!", say: "DOH-brah roh-BOH-tah", language: Polish, lang: pl, meaning: "Good job"}
+  - {text: "Aupa!", say: "OW-pah", language: Basque, lang: eu, meaning: "Come on!", note: "the cheer of Basque sport"}
+  - {text: "Ang galing mo!", say: "ahng gah-LING moh", language: Tagalog, lang: tl, meaning: "You're so good!"}
+  - {text: "Bra jobbat!", say: "brah YOB-baht", language: Swedish, lang: sv, meaning: "Good job"}
+  - {text: "Μπράβο!", say: "BRAH-voh", language: Greek, lang: el, meaning: "Bravo"}
+  - {text: "Mantap!", say: "MAHN-tahp", language: Indonesian, lang: id, meaning: "Solid!"}
+  - {text: "Da iawn!", say: "dah yown", language: Welsh, lang: cy, meaning: "Very good"}
+  - {text: "Szép munka!", say: "sayp MOON-kah", language: Hungarian, lang: hu, meaning: "Nice work"}
+  - {text: "Hyvä!", say: "HUU-vah", language: Finnish, lang: fi, meaning: "Good!", note: "the Finnish sports cheer"}
+  - {text: "Vel gert!", say: "vel gyert", language: Icelandic, lang: is, meaning: "Well done"}

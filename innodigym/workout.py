@@ -31,7 +31,7 @@ class Quit(Exception):
 
 
 def load_yaml(name: str) -> dict:
-    return yaml.safe_load((PLANS / f"{name}.yaml").read_text())
+    return yaml.safe_load((PLANS / f"{name}.yaml").read_text(encoding="utf-8"))
 
 
 def week_number(start: dt.date, today: dt.date) -> int:
@@ -100,6 +100,23 @@ def poses_for(movement: str) -> dict | None:
         return None
     return {"short": entry["images"][cable["short"]], "long": entry["images"][cable["long"]],
             "start": cable["start"]}
+
+
+@functools.cache
+def praise_list() -> list[dict]:
+    return load_yaml("praise")["phrases"]
+
+
+def praise_for(history: list[dict], today: dt.date) -> dict:
+    """The "great job" for today's session: the same one all day, the next one each new day."""
+    earlier = {row["date"] for row in history if row["date"] < today.isoformat()}
+    phrases = praise_list()
+    return phrases[len(earlier) % len(phrases)]
+
+
+def praise_text(praise: dict) -> str:
+    return (f'{praise["text"]} ({praise["say"]}) — {praise["language"]}: "{praise["meaning"]}"'
+            + (f', {praise["note"]}' if praise.get("note") else ""))
 
 
 def clock_text(seconds: int) -> str:
@@ -771,8 +788,9 @@ class Session:
                 self.show(None, exercises=self._exercise_list(index, finished))
                 await (self._timed if exercise.get("timed_seconds") else self._weighted)(index, exercise)
                 finished.add(index)
-            self.show("\nSession complete.", phase="done", rest=None, timer=None,
-                      exercises=self._exercise_list(-1, finished))
+            praise = praise_for(self.history, self.today)
+            self.show(f"\nSession complete. {praise_text(praise)}", phase="done", rest=None, timer=None,
+                      exercises=self._exercise_list(-1, finished), praise=praise)
         finally:
             self._save()
             await self._back_to_standard()
