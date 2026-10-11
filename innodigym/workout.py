@@ -83,6 +83,76 @@ def pictures_for(movement: str) -> list[str]:
     return picture_index().get(movement, {}).get("images", [])
 
 
+def poses_for(movement: str) -> dict | None:
+    """Which photo shows the cable short, which long, and where the exercise starts.
+
+    None for anything done off the machine.
+    """
+    entry = picture_index().get(movement, {})
+    cable = entry.get("cable")
+    if not cable:
+        return None
+    return {"short": entry["images"][cable["short"]], "long": entry["images"][cable["long"]],
+            "start": cable["start"]}
+
+
+def clock_text(seconds: int) -> str:
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+class PoseTracker:
+    """Picks the photo that matches where the cable is, switching about halfway through a rep.
+
+    The cable's real range is only known after a full rep, so until the machine counts one the
+    tracker leans on how far the cable travelled last session (or a typical distance).
+    """
+
+    JITTER = 40  # cable movement below this is just holding still
+    TYPICAL_TRAVEL = 250
+
+    def __init__(self, start: str, expected_travel: int | None = None):
+        self.pose = self._start = start
+        self._expected = 0.8 * expected_travel if expected_travel else self.TYPICAL_TRAVEL
+        self._low: int | None = None
+        self._high: int | None = None
+
+    @property
+    def travel(self) -> int:
+        return 0 if self._low is None else self._high - self._low
+
+    def update(self, position: int, rep_counted: bool = False) -> str:
+        if self._low is None:
+            self._low = self._high = position
+        self._low, self._high = min(self._low, position), max(self._high, position)
+        if rep_counted:
+            self._expected = 0  # a whole rep has been seen: trust the real range from here on
+        if self.travel < self.JITTER:
+            return self.pose
+        span = max(self.travel, self._expected)
+        bottom = self._high - span if self._start == "long" else self._low
+        where = (position - bottom) / span
+        if where >= 0.6:
+            self.pose = "long"
+        elif where <= 0.4:
+            self.pose = "short"
+        return self.pose
+
+
+def expected_travel(history: list[dict], movement: str) -> int | None:
+    """How far the cable moved the last time this movement was logged."""
+    travels = [row["travel"] for row in history if row["exercise"] == movement and row.get("travel")]
+    return travels[-1] if travels else None
+
+
+def last_session_reps(history: list[dict], movement: str, today: dt.date) -> list[int]:
+    """Reps per round from the most recent earlier day, as the numbers to beat."""
+    rows = [row for row in history if row["exercise"] == movement and row["date"] < today.isoformat()]
+    if not rows:
+        return []
+    latest = max(row["date"] for row in rows)
+    return [row["reps"] for row in rows if row["date"] == latest]
+
+
 def read_history(path: pathlib.Path = LOG) -> list[dict]:
     if not path.exists():
         return []
@@ -230,7 +300,8 @@ class FakeMachine:
         if self._loaded:
             self._polls += 1
             self._reps += self._polls % 4 == 0
-        return Telemetry((self._loaded,) * 2, (6, 6), (0.0, 0.0), (0.0, 0.0), (self._reps,) * 2, (0, 0))
+        cable = (0, 150, 300, 150)[self._polls % 4] if self._loaded else 0  # out and back each rep
+        return Telemetry((self._loaded,) * 2, (6, 6), (0.0, 0.0), (0.0, 0.0), (self._reps,) * 2, (cable,) * 2)
 
 
 NO_REPS = {"count": 0, "left": 0, "right": 0, "top": False}
@@ -388,8 +459,8 @@ class Session:
                          + (" each side" if per_side else "") + f", {effort_text(self.week)} (not to failure)")
             lines.append("    Press the handle button to load when ready "
                          "(number = change weight, s = skip exercise, q = quit)")
-            self.show(None, reps=NO_REPS, set={
-                **label, "kg": sent, "working_kg": kg, "mode": mode, "slow": slow,
+            self.show(None, reps=NO_REPS, timer=None, set={
+                **label, "timed": False, "kg": sent, "working_kg": kg, "mode": mode, "slow": slow,
                 "eccentric": {"up": sent / 2, "down": sent} if eccentric else None,
                 # A reminder beside the rep count for any set that is not in standard mode.
                 "callout": self.program.get("callouts", {}).get(mode) if mode != "standard" else None,
@@ -405,21 +476,30 @@ class Session:
                 return None
         frame = await self.machine.telemetry()
         start, left, right, shown = frame.reps, 0, 0, None
+        # The photo follows the cable: start pose first, then whichever end the cable is nearer.
+        poses = label.get("poses")
+        tracker = PoseTracker(poses["start"], expected_travel(self.history, label["movement"])) if poses else None
+        pose = tracker.update(max(frame.position)) if tracker else None
         self.show("    Loaded. Press the handle button again when the set is done.",
-                  phase="loaded", rest=None, reps=NO_REPS)
+                  phase="loaded", rest=None, reps={**NO_REPS, "pose": pose})
         while any(frame.loaded):
             self._command()  # q quits; anything else is ignored while under load
             await asyncio.sleep(POLL_SECONDS)
             frame = await self.machine.telemetry()
             left, right = frame.reps[0] - start[0], frame.reps[1] - start[1]
+            now = tracker.update(max(frame.position), rep_counted=left + right > 0) if tracker else None
+            if (left, right) == shown and now == pose:
+                continue
+            count = counted_reps(left, right, per_side)
+            text = None
             if (left, right) != shown:
                 shown = (left, right)
-                count = counted_reps(left, right, per_side)
-                text = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
+                tally = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
                 goal = "  ← top of the range, that's the set" if count >= high else ""
-                self.show(f"    reps: {text} of {reps_text(low, high)}{goal}",
-                          reps={"count": count, "left": left, "right": right, "top": count >= high})
-        return kg, mode, left, right
+                text = f"    reps: {tally} of {reps_text(low, high)}{goal}"
+            pose = now
+            self.show(text, reps={"count": count, "left": left, "right": right, "top": count >= high, "pose": pose})
+        return kg, mode, left, right, tracker.travel if tracker else 0
 
     async def _back_to_standard(self) -> None:
         """Don't leave the machine in eccentric mode for whoever uses the knob next."""
@@ -436,6 +516,186 @@ class Session:
                  "status": "done" if i in finished else "current" if i == current else "todo"}
                 for i, exercise in enumerate(self.plan["exercises"])]
 
+    def _remember_skip(self, exercise: dict) -> None:
+        self.skip_path.parent.mkdir(exist_ok=True)
+        with self.skip_path.open("a") as out:
+            out.write(json.dumps({"date": self.today.isoformat(), "exercise": exercise["name"]}) + "\n")
+
+    def _already_done(self, exercise: dict, done: int, sets: int) -> bool:
+        if done >= sets or exercise["name"] in skipped_today(self.skip_path, self.today):
+            self.show("  Already logged today." if done >= sets else "  Skipped earlier today.")
+            return True
+        if done:
+            self.show(f"  Resuming after {done} logged set(s).")
+        return False
+
+    async def _weighted(self, index: int, exercise: dict) -> None:
+        """An exercise on the machine: sets of counted reps at a weight."""
+        names = movements(exercise)
+        sets, (low, high) = sets_for(exercise, self.week), exercise["reps"]
+        per_side = exercise.get("per_side", False)
+        self._logged = [
+            {"set": row["set"], "part": row["exercise"].split(": ")[1] if len(names) > 1 else None,
+             "reps": row["reps"], "kg": row["kg"], "verdict": ""}
+            for row in self.history
+            if row["date"] == self.today.isoformat() and row["exercise"] in names]
+        self.show(f"\n{exercise['name']}: {sets} × {reps_text(low, high)}" + (" each side" if per_side else "")
+                  + (f"  ({exercise['note']})" if exercise.get("note") else ""),
+                  logged=list(self._logged),
+                  exercise={"name": exercise["name"], "note": exercise.get("note"), "sets": sets,
+                            "reps_text": reps_text(low, high), "per_side": per_side, "timed": False,
+                            "index": index + 1, "count": len(self.plan["exercises"]),
+                            "pictures": pictures_for(names[0])})
+        done = min(sets_done_today(self.history, name, self.today) for name in names)
+        if self._already_done(exercise, done, sets):
+            return
+        weights = {name: await self._starting_weight(name, exercise) for name in names}
+        skipped, rest = False, 0
+        for number in range(done + 1, sets + 1):
+            last = number == sets
+            slow = last and exercise.get("eccentric_last_set", False)
+            for name in names:
+                part = name.split(": ")[1] if len(names) > 1 else None
+                label = {"text": f"Set {number}/{sets}" + (f" {part}" if part else ""),
+                         "number": number, "of": sets, "part": part, "last": last, "movement": name,
+                         "pictures": pictures_for(name), "poses": poses_for(name)}
+                result = await self._run_set(label, weights[name], slow, per_side, (low, high), rest)
+                rest = 0
+                if result is None:
+                    skipped = True
+                    break
+                self._save()
+                weights[name], mode, left, right, travel = result
+                reps = counted_reps(left, right, per_side)
+                self._unsaved = {
+                    "date": self.today.isoformat(), "key": self.key,
+                    "session": self.plan["name"], "exercise": name,
+                    "set": number, "sets_planned": sets, "kg": weights[name],
+                    "mode": mode,
+                    "reps": reps, "reps_left": left, "reps_right": right, "target": [low, high],
+                    "travel": travel,
+                }
+                verdict = verdict_for(reps, low, high)
+                self._logged.append({"set": number, "part": part, "reps": reps, "kg": weights[name],
+                                     "verdict": verdict})
+                hint = "" if reps >= low else "; type a lighter weight at the next prompt if it was a grind"
+                self.show(f"    Logged {reps} reps at {weights[name]} kg ({verdict}{hint}).",
+                          logged=list(self._logged))
+            if skipped:
+                break
+            rest = 0 if last else self.program["rest_seconds"]
+        self._save()
+        if skipped:
+            self._remember_skip(exercise)
+        elif not self.force_kg:
+            # Read back what was saved, so sets logged before a resume count too.
+            saved = read_history(self.log_path)
+            lines = []
+            for name in names:
+                ahead = next_kg(saved, name, self.program["step_kg"])
+                lines.append(f"Next time: {ahead} kg, every set hit {high}." if ahead > weights[name]
+                             else f"Next time: {ahead} kg again, until every set reaches {high}.")
+            self._summary.append({"exercise": exercise["name"], "lines": lines})
+            self.show("\n".join(f"  {line}" for line in lines), summary=list(self._summary))
+
+    async def _timed(self, index: int, exercise: dict) -> None:
+        """An exercise off the machine: rounds against the clock, with the reps typed in after."""
+        name, rounds = exercise["name"], exercise["sets"]
+        seconds = 10 if self.force_kg else exercise["timed_seconds"]  # a test run keeps rounds short
+        earlier = last_session_reps(self.history, name, self.today)
+        self._logged = [{"set": row["set"], "part": None, "reps": row["reps"], "kg": None, "verdict": ""}
+                        for row in self.history
+                        if row["date"] == self.today.isoformat() and row["exercise"] == name]
+        self.show(f"\n{name}: {rounds} rounds of {clock_text(seconds)}"
+                  + (f"  ({exercise['note']})" if exercise.get("note") else "")
+                  + (f"\n  Last time: {', '.join(map(str, earlier))}" if earlier else ""),
+                  logged=list(self._logged),
+                  exercise={"name": name, "note": exercise.get("note"), "sets": rounds,
+                            "reps_text": clock_text(seconds), "per_side": False, "timed": True,
+                            "index": index + 1, "count": len(self.plan["exercises"]),
+                            "pictures": pictures_for(name), "previous": earlier})
+        if self._already_done(exercise, sets_done_today(self.history, name, self.today), rounds):
+            return
+        rest = 0
+        for number in range(len(self._logged) + 1, rounds + 1):
+            beat = earlier[number - 1] if number <= len(earlier) else None
+            reps = await self._run_round(name, number, rounds, seconds, beat, rest)
+            self._save()
+            if reps is None:
+                self._remember_skip(exercise)
+                return
+            self._unsaved = {
+                "date": self.today.isoformat(), "key": self.key, "session": self.plan["name"],
+                "exercise": name, "set": number, "sets_planned": rounds, "kg": 0, "mode": "timed",
+                "seconds": seconds, "reps": reps, "reps_left": 0, "reps_right": 0, "target": None,
+            }
+            verdict = "" if beat is None else f"last time {beat}"
+            self._logged.append({"set": number, "part": None, "reps": reps, "kg": None, "verdict": verdict})
+            self.show(f"    Logged {reps} reps" + (f" ({verdict})." if verdict else "."), logged=list(self._logged))
+            rest = 0 if number == rounds else self.program["rest_seconds"]
+        self._save()
+
+    async def _run_round(self, name: str, number: int, rounds: int, seconds: int, beat: int | None,
+                         rest: int) -> int | None:
+        """One timed round. Returns the reps typed in afterwards, or None to skip the exercise."""
+        loop = asyncio.get_running_loop()
+        self._rest_end = loop.time() + rest
+        total = self.program["rest_seconds"]
+        label = f"Round {number}/{rounds}"
+        self.show(None, reps=NO_REPS, timer=None, set={
+            "text": label, "number": number, "of": rounds, "part": None, "last": number == rounds,
+            "movement": name, "pictures": pictures_for(name), "poses": None, "timed": True,
+            "seconds": seconds, "beat": beat, "kg": None, "working_kg": None, "mode": "timed",
+            "slow": False, "eccentric": None, "callout": None, "target": None, "per_side": False,
+            "effort": "as many good reps as you can",
+        })
+        ready = (f"  {label}  {clock_text(seconds)}" + (f" · last time {beat}" if beat is not None else "")
+                 + "\n    Press Enter to start (s = skip exercise, q = quit)")
+        remaining = math.ceil(self._rest_end - loop.time())
+        resting = remaining > 0
+        if resting:
+            self.show(f"    Rest {remaining} s (Enter = start the next round, number = correct the reps just logged)",
+                      phase="rest", rest={"remaining": remaining, "total": total})
+        else:
+            self.show(ready, phase="timed_ready", rest=None)
+        while True:
+            line = self.console.pending()
+            if line is not None:
+                line = line.strip().lower()
+                typed = line.removeprefix("reps ").strip()
+                if line in ("", "start"):
+                    break
+                if line == "s":
+                    return None
+                if line == "rest":
+                    self._rest_end = loop.time()
+                elif typed.isdigit() and self._unsaved:
+                    self._unsaved["reps"] = int(typed)
+                    self._logged[-1]["reps"] = int(typed)
+                    self.show(f"    Logged as {typed} reps.", logged=list(self._logged))
+            if resting:
+                left = math.ceil(self._rest_end - loop.time())
+                if left <= 0:
+                    resting = False
+                    self.show(ready, phase="timed_ready", rest=None)
+                elif left != remaining:
+                    remaining = left
+                    self.show(None, rest={"remaining": remaining, "total": total})
+            await asyncio.sleep(POLL_SECONDS)
+        end, shown = loop.time() + seconds, seconds
+        self.show("    Go.", phase="timed", rest=None, timer={"remaining": seconds, "total": seconds})
+        while (left := math.ceil(end - loop.time())) > 0:
+            self.console.pending()  # q quits; nothing else matters mid-round
+            if left != shown:
+                shown = left
+                self.show(None, timer={"remaining": left, "total": seconds})
+            await asyncio.sleep(min(POLL_SECONDS, 0.1))
+        self.show("    Time.", timer={"remaining": 0, "total": seconds})
+        while True:
+            answer = await self._ask("    How many reps? ", "reps")
+            if answer.strip().isdigit():
+                return int(answer)
+
     async def run(self) -> None:
         exercises = self.plan["exercises"]
         finished: set[int] = set()
@@ -443,84 +703,14 @@ class Session:
                   title=session_title(self.today, self.plan), week=self.week, phase="starting")
         try:
             for index, exercise in enumerate(exercises):
-                names = movements(exercise)
-                sets, (low, high) = sets_for(exercise, self.week), exercise["reps"]
-                per_side = exercise.get("per_side", False)
-                self._logged = [
-                    {"set": row["set"], "part": row["exercise"].split(": ")[1] if len(names) > 1 else None,
-                     "reps": row["reps"], "kg": row["kg"], "verdict": ""}
-                    for row in self.history
-                    if row["date"] == self.today.isoformat() and row["exercise"] in names]
-                self.show(f"\n{exercise['name']}: {sets} × {reps_text(low, high)}" + (" each side" if per_side else "")
-                          + (f"  ({exercise['note']})" if exercise.get("note") else ""),
-                          exercises=self._exercise_list(index, finished), logged=list(self._logged),
-                          exercise={"name": exercise["name"], "note": exercise.get("note"), "sets": sets,
-                                    "reps_text": reps_text(low, high), "per_side": per_side,
-                                    "index": index + 1, "count": len(exercises),
-                                    "pictures": pictures_for(names[0])})
-                done = min(sets_done_today(self.history, name, self.today) for name in names)
-                if done >= sets or exercise["name"] in skipped_today(self.skip_path, self.today):
-                    self.show("  Already logged today." if done >= sets else "  Skipped earlier today.")
-                    finished.add(index)
-                    continue
-                if done:
-                    self.show(f"  Resuming after {done} logged set(s).")
-                weights = {name: await self._starting_weight(name, exercise) for name in names}
-                skipped, rest = False, 0
-                for number in range(done + 1, sets + 1):
-                    last = number == sets
-                    slow = last and exercise.get("eccentric_last_set", False)
-                    for name in names:
-                        part = name.split(": ")[1] if len(names) > 1 else None
-                        label = {"text": f"Set {number}/{sets}" + (f" {part}" if part else ""),
-                                 "number": number, "of": sets, "part": part, "last": last,
-                                 "pictures": pictures_for(name)}
-                        result = await self._run_set(label, weights[name], slow, per_side, (low, high), rest)
-                        rest = 0
-                        if result is None:
-                            skipped = True
-                            break
-                        self._save()
-                        weights[name], mode, left, right = result
-                        reps = counted_reps(left, right, per_side)
-                        self._unsaved = {
-                            "date": self.today.isoformat(), "key": self.key,
-                            "session": self.plan["name"], "exercise": name,
-                            "set": number, "sets_planned": sets, "kg": weights[name],
-                            "mode": mode,
-                            "reps": reps, "reps_left": left, "reps_right": right, "target": [low, high],
-                        }
-                        verdict = verdict_for(reps, low, high)
-                        self._logged.append({"set": number, "part": part, "reps": reps, "kg": weights[name],
-                                             "verdict": verdict})
-                        hint = "" if reps >= low else "; type a lighter weight at the next prompt if it was a grind"
-                        self.show(f"    Logged {reps} reps at {weights[name]} kg ({verdict}{hint}).",
-                                  logged=list(self._logged))
-                    if skipped:
-                        break
-                    rest = 0 if last else self.program["rest_seconds"]
-                self._save()
+                self.show(None, exercises=self._exercise_list(index, finished))
+                await (self._timed if exercise.get("timed_seconds") else self._weighted)(index, exercise)
                 finished.add(index)
-                if skipped:
-                    self.skip_path.parent.mkdir(exist_ok=True)
-                    with self.skip_path.open("a") as out:
-                        out.write(json.dumps({"date": self.today.isoformat(), "exercise": exercise["name"]}) + "\n")
-                elif not self.force_kg:
-                    # Read back what was saved, so sets logged before a resume count too.
-                    saved = read_history(self.log_path)
-                    lines = []
-                    for name in names:
-                        ahead = next_kg(saved, name, self.program["step_kg"])
-                        lines.append(f"Next time: {ahead} kg, every set hit {high}." if ahead > weights[name]
-                                     else f"Next time: {ahead} kg again, until every set reaches {high}.")
-                    self._summary.append({"exercise": exercise["name"], "lines": lines})
-                    self.show("\n".join(f"  {line}" for line in lines), summary=list(self._summary))
-            self.show("\nSession complete.", phase="done", rest=None,
+            self.show("\nSession complete.", phase="done", rest=None, timer=None,
                       exercises=self._exercise_list(-1, finished))
         finally:
             self._save()
             await self._back_to_standard()
-
 
 async def choose(program: dict, history: list[dict], today: dt.date, console: Console,
                  display: Display) -> str | None:

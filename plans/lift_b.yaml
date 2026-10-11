@@ -1,12 +1,13 @@
 # Lift B: Back & Arms (Wednesday). Source: ~/Downloads/workout-plan.md
 # Starting weights are estimates, about 20% under the old VT Fit plan where it had the same or a
 # similar movement (rows and curls 12 kg, reverse fly 7 kg, squat 42 kg).
-# The cables come from floor level, so nothing here pulls down from above (that needs Innodigym's
-# add-on high pulley). The row and reverse fly replace the original pulldown and face pulls.
+# What works on this machine: you are on the platform and the cable pulls roughly upward. It is
+# not fastened down, so nothing may pull sideways against it (no seated row), and the cables come
+# from floor level, so nothing pulls down from above (no pulldowns or face pulls).
 name: "Lift B: Back & Arms"
 day: wed
 exercises:
-  - {name: Seated row, sets: 3, reps: [8, 12], weight_kg: 10}
+  - {name: Chest-supported row (incline bench), sets: 3, reps: [8, 12], weight_kg: 10, note: "Lie face-down on the incline bench, row both handles up"}
   - {name: Single-arm bent-over row (knee on bench), sets: 3, reps: [10, 10], per_side: true, weight_kg: 10, note: "Pull the elbow back toward the hip to work the lats"}
   - {name: Bent-over reverse fly, sets: 3, reps: [12, 15], weight_kg: 6, note: "Rear shoulders and posture"}
   - {name: Bar curls, sets: 3, reps: [10, 12], eccentric_last_set: true, weight_kg: 10}

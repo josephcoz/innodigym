@@ -27,7 +27,8 @@ macOS will ask to allow Bluetooth for the terminal on first use.
 
 `workout` starts a small web app on this Mac and opens it in the browser: the day's title, the
 current exercise and set, the weight, the rep target, a large live rep count and a photo of the
-movement that flips with each rep. It listens on 127.0.0.1 only, and each run uses a one-time
+movement. Under load the photo follows the cable, switching about halfway through each direction;
+between sets the two photos alternate, with the starting position tagged. It listens on 127.0.0.1 only, and each run uses a one-time
 token so no other page can send it commands.
 
 For each set the app sets the weight and waits. You press the handle button to load, it counts
@@ -35,6 +36,10 @@ reps from the machine, and the set ends when you press the button again. The res
 advisory: pressing the handle button starts the next set whenever you are ready. The page can
 change the weight (never while loaded), skip an exercise, skip the rest, correct the reps just
 logged and end the session.
+
+An exercise with `timed_seconds` in its plan is done off the machine: press Start (or Enter in the
+terminal), work against the countdown, then type the reps you got. The page shows last session's
+counts as the numbers to beat.
 
 Sets are logged to `logs/sessions.jsonl` as they finish, so ending a session early loses nothing:
 running `workout` again the same day picks up at the next set, and exercises you skipped stay
@@ -66,10 +71,22 @@ The machine is a motor that pulls up to 75 kg per side.
 - Only commands documented in PROTOCOL.md are sent; never firmware or settings commands.
 - Weights above `max_kg` are refused.
 
+## What works on this machine
+
+Exercises in the plans follow three rules; `tests/test_workout.py` guards the first two.
+
+- **On the platform, cable pulling upward.** The machine is not fastened down, so nothing may
+  pull sideways against it: no seated rows, no ankle-strap work.
+- **Nothing pulls down from above.** The cables come from floor level and there is no high
+  pulley: no pulldowns, pushdowns, face pulls or kneeling cable crunches.
+- **Machine first, but not only.** The machine is preferred because it records real data. Timed
+  bodyweight rounds are fine, and there are 20 lb dumbbells if a plan ever needs them.
+
 ## Pictures
 
 `pictures/` holds a start and a finish photo for every movement in the plans, and
-`pictures/index.json` maps each movement name to its two files. They come from
+`pictures/index.json` maps each movement name to its two files. For machine movements it also
+says which photo shows the cable short, which long, and where the exercise starts (`cable`). They come from
 [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, Unlicense).
 Cable versions are used where that set has one; the rest are the free-weight equivalent.
 

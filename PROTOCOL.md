@@ -69,7 +69,7 @@ Weight is a big-endian 16-bit count of 0.1 kg (observed from 5 kg up to 50 kg: 3
 | 12-13, 14-15 | Left / right force the motor is applying now, 0.1 kg | observed: steady 10.0 in standard; in eccentric at "10" it reads 5.0 while the cable is pulled out and 10.0 on the way back |
 | 16-17, 18-19 | Left / right rep count, running total that does not reset per set | observed: +3 left, +5 right matched Joe's reps; again +2 / +3 from our own script |
 | 20, 21 | Left / right per-rep value (about `12`-`18` hex), meaning unknown | unknown |
-| 22-23, 24-25 | Left / right cable position, near 0 at rest | inferred |
+| 22-23, 24-25 | Left / right cable position, near 0 at rest, rising as the cable is pulled out | inferred. The workout page's photo follows this value, so a real session is what confirms it |
 | 26-29 | Left / right speed magnitude (or power) | inferred |
 | 30-33 | Left / right signed velocity: negative while the cable is pulled out, positive on the way back | inferred from position changes |
 

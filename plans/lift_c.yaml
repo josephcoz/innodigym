@@ -1,7 +1,7 @@
 # Lift C: Upper Mix + Legs (Friday). Source: ~/Downloads/workout-plan.md
 # Starting weights are estimates from the old VT Fit plan (bench 32 kg, curls 12 kg, lunge 7 kg).
-# No pull-down movements (floor-level cables): overhead triceps extension replaces the pushdown
-# and the reverse crunch replaces the kneeling cable crunch.
+# Same rule as Lift B: on the platform, cable pulling upward. No pushdowns or kneeling cable
+# crunches (they pull down from above) and no ankle-strap work (it drags the machine sideways).
 name: "Lift C: Upper Mix + Legs"
 day: fri
 exercises:
@@ -14,4 +14,5 @@ exercises:
     superset: [Curl, Overhead triceps extension]   # alternate without resting; each has its own weight
     weight_kg: {Curl: 9, Overhead triceps extension: 9}
   - {name: Split squats, sets: 2, reps: [10, 10], per_side: true, weight_kg: 6}
-  - {name: Cable reverse crunch (ankle straps), sets: 3, reps: [15, 15], weight_kg: 5, note: "On your back, feet toward the machine, pull knees to chest"}
+  # Off the machine: a timed round. You type the reps you got when the minute ends.
+  - {name: Bicycle crunches, sets: 3, timed_seconds: 60, note: "As many good reps as you can"}

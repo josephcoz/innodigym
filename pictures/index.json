@@ -5,7 +5,12 @@
     "images": [
       "barbell-bench-press-medium-grip-0.jpg",
       "barbell-bench-press-medium-grip-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 1,
+      "long": 0,
+      "start": "long"
+    }
   },
   "Incline press (bench ~30°)": {
     "source_name": "Barbell Incline Bench Press - Medium Grip",
@@ -13,7 +18,12 @@
     "images": [
       "barbell-incline-bench-press-medium-grip-0.jpg",
       "barbell-incline-bench-press-medium-grip-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 1,
+      "long": 0,
+      "start": "long"
+    }
   },
   "Seated shoulder press": {
     "source_name": "Seated Cable Shoulder Press",
@@ -21,7 +31,12 @@
     "images": [
       "seated-cable-shoulder-press-0.jpg",
       "seated-cable-shoulder-press-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Lateral raises (one handle)": {
     "source_name": "Side Lateral Raise",
@@ -29,7 +44,12 @@
     "images": [
       "side-lateral-raise-0.jpg",
       "side-lateral-raise-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Overhead triceps extension": {
     "source_name": "Cable Rope Overhead Triceps Extension",
@@ -37,7 +57,12 @@
     "images": [
       "cable-rope-overhead-triceps-extension-0.jpg",
       "cable-rope-overhead-triceps-extension-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Romanian deadlift (bar)": {
     "source_name": "Romanian Deadlift",
@@ -45,15 +70,12 @@
     "images": [
       "romanian-deadlift-0.jpg",
       "romanian-deadlift-1.jpg"
-    ]
-  },
-  "Seated row": {
-    "source_name": "Seated Cable Rows",
-    "equipment": "cable",
-    "images": [
-      "seated-cable-rows-0.jpg",
-      "seated-cable-rows-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "long"
+    }
   },
   "Bar curls": {
     "source_name": "Standing Biceps Cable Curl",
@@ -61,7 +83,12 @@
     "images": [
       "standing-biceps-cable-curl-0.jpg",
       "standing-biceps-cable-curl-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Single-arm curls": {
     "source_name": "Standing One-Arm Cable Curl",
@@ -69,7 +96,12 @@
     "images": [
       "standing-one-arm-cable-curl-0.jpg",
       "standing-one-arm-cable-curl-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Squats (bar)": {
     "source_name": "Barbell Squat",
@@ -77,7 +109,12 @@
     "images": [
       "barbell-squat-0.jpg",
       "barbell-squat-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 1,
+      "long": 0,
+      "start": "long"
+    }
   },
   "Cable chest fly": {
     "source_name": "Flat Bench Cable Flyes",
@@ -85,7 +122,12 @@
     "images": [
       "flat-bench-cable-flyes-0.jpg",
       "flat-bench-cable-flyes-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Split squats": {
     "source_name": "Split Squat with Dumbbells",
@@ -93,7 +135,12 @@
     "images": [
       "split-squat-with-dumbbells-0.jpg",
       "split-squat-with-dumbbells-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 1,
+      "long": 0,
+      "start": "long"
+    }
   },
   "Single-arm bent-over row (knee on bench)": {
     "source_name": "One-Arm Dumbbell Row",
@@ -101,7 +148,12 @@
     "images": [
       "one-arm-dumbbell-row-0.jpg",
       "one-arm-dumbbell-row-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Bent-over reverse fly": {
     "source_name": "Bent Over Low-Pulley Side Lateral",
@@ -109,7 +161,12 @@
     "images": [
       "bent-over-low-pulley-side-lateral-0.jpg",
       "bent-over-low-pulley-side-lateral-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Curl + overhead triceps extension superset: Curl": {
     "source_name": "Standing Biceps Cable Curl",
@@ -117,7 +174,12 @@
     "images": [
       "standing-biceps-cable-curl-0.jpg",
       "standing-biceps-cable-curl-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
   "Curl + overhead triceps extension superset: Overhead triceps extension": {
     "source_name": "Cable Rope Overhead Triceps Extension",
@@ -125,14 +187,32 @@
     "images": [
       "cable-rope-overhead-triceps-extension-0.jpg",
       "cable-rope-overhead-triceps-extension-1.jpg"
-    ]
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   },
-  "Cable reverse crunch (ankle straps)": {
-    "source_name": "Cable Reverse Crunch",
-    "equipment": "cable",
+  "Chest-supported row (incline bench)": {
+    "source_name": "Dumbbell Incline Row",
+    "equipment": "dumbbell",
     "images": [
-      "cable-reverse-crunch-0.jpg",
-      "cable-reverse-crunch-1.jpg"
+      "dumbbell-incline-row-0.jpg",
+      "dumbbell-incline-row-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
+  },
+  "Bicycle crunches": {
+    "source_name": "Air Bike",
+    "equipment": "body only",
+    "images": [
+      "air-bike-0.jpg",
+      "air-bike-1.jpg"
     ]
   }
 }

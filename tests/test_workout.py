@@ -1,7 +1,7 @@
 import datetime as dt
 import unittest
 
-from innodigym.workout import (counted_reps, effort_text, load_yaml, movements, next_kg, plan_for_today,
+from innodigym.workout import (PoseTracker, counted_reps, effort_text, load_yaml, movements, next_kg, plan_for_today,
                                reps_text, sets_done_today, sets_for, started_today, week_number)
 
 
@@ -72,6 +72,42 @@ class Schedule(unittest.TestCase):
         self.assertEqual(sets_done_today(history, "Seated row", dt.date(2026, 10, 14)), 0)
 
 
+class Poses(unittest.TestCase):
+    """The photo follows the cable: about halfway through each direction, with no flicker."""
+
+    def poses(self, tracker, positions, counted_after=None):
+        return [tracker.update(p, rep_counted=counted_after is not None and i >= counted_after)
+                for i, p in enumerate(positions)]
+
+    def test_holding_still_stays_on_the_start_photo(self):
+        tracker = PoseTracker("long")
+        self.assertEqual(set(self.poses(tracker, [600, 590, 605, 598, 610])), {"long"})
+
+    def test_bench_starts_long_and_switches_about_halfway_down(self):
+        tracker = PoseTracker("long", expected_travel=400)  # last session the bar travelled 400
+        poses = self.poses(tracker, [600, 560, 500, 440, 380, 300, 220, 300, 400, 480, 560, 600], counted_after=7)
+        self.assertEqual(poses[:4], ["long"] * 4)        # not yet halfway
+        self.assertEqual(poses[5:8], ["short"] * 3)      # bottom of the rep
+        self.assertEqual(poses[-2:], ["long"] * 2)       # pressed back up
+
+    def test_curl_starts_short_and_switches_about_halfway_up(self):
+        tracker = PoseTracker("short")
+        poses = self.poses(tracker, [20, 60, 120, 200, 300, 320, 250, 120, 40, 20], counted_after=6)
+        self.assertEqual(poses[:3], ["short"] * 3)
+        self.assertEqual(poses[4:6], ["long"] * 2)
+        self.assertEqual(poses[-2:], ["short"] * 2)
+
+    def test_no_flicker_around_the_middle(self):
+        tracker = PoseTracker("short")
+        self.poses(tracker, [0, 300, 0], counted_after=2)
+        self.assertEqual(self.poses(tracker, [140, 160, 150, 145, 155], counted_after=0), ["short"] * 5)
+
+    def test_travel_is_remembered_for_next_time(self):
+        tracker = PoseTracker("short")
+        self.poses(tracker, [10, 200, 410, 30])
+        self.assertEqual(tracker.travel, 400)
+
+
 class Plans(unittest.TestCase):
     def test_week_numbers(self):
         start = dt.date(2026, 10, 12)
@@ -86,6 +122,24 @@ class Plans(unittest.TestCase):
     def test_every_plan_has_six_exercises(self):
         for key in "abc":
             self.assertEqual(len(load_yaml(f"lift_{key}")["exercises"]), 6)
+
+    def test_every_machine_movement_has_cable_poses(self):
+        from innodigym.workout import poses_for
+        for key in "abc":
+            for exercise in load_yaml(f"lift_{key}")["exercises"]:
+                for name in movements(exercise):
+                    poses = poses_for(name)
+                    if exercise.get("timed_seconds"):
+                        self.assertIsNone(poses, name)  # off the machine: no cable to follow
+                        continue
+                    self.assertIn(poses["start"], ("short", "long"), name)
+                    self.assertNotEqual(poses["short"], poses["long"], name)
+
+    def test_nothing_pulls_sideways_or_down(self):
+        banned = ("seated row", "pulldown", "pushdown", "face pull", "reverse crunch", "cable crunch")
+        for key in "abc":
+            for exercise in load_yaml(f"lift_{key}")["exercises"]:
+                self.assertFalse(any(word in exercise["name"].lower() for word in banned), exercise["name"])
 
     def test_every_movement_has_pictures(self):
         import json

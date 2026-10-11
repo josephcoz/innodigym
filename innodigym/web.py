@@ -16,8 +16,11 @@ from .workout import PICTURES, Console
 STATIC = pathlib.Path(__file__).resolve().parent / "static"
 
 
-def line_for(action, value, phase: str | None, dry_run: bool) -> str | None:
-    """Translate a page action into a console line, or None if it is not allowed right now."""
+def line_for(action, value, phase: str | None, dry_run: bool, asking: str | None = None) -> str | None:
+    """Translate a page action into a console line, or None if it is not allowed right now.
+
+    `asking` is what the session is waiting to be told: "weight" or "reps".
+    """
     whole = isinstance(value, int) and not isinstance(value, bool)
     if action == "weight" and whole and 2 <= value <= 75:
         return f"kg {value}"
@@ -31,8 +34,10 @@ def line_for(action, value, phase: str | None, dry_run: bool) -> str | None:
         return "q"
     if action == "choose" and phase == "choose" and value in ("a", "b", "c", "none"):
         return "" if value == "none" else value
-    if action == "answer" and phase == "ask" and whole and 0 <= value <= 75:
+    if action == "answer" and phase == "ask" and whole and 0 <= value <= (200 if asking == "reps" else 75):
         return str(value)
+    if action == "start_timer" and phase in ("timed_ready", "rest"):
+        return "start"  # starts the clock for a round off the machine; ignored by a machine set
     if action == "button" and dry_run:
         return "button"  # presses the simulated handle button; the real machine has no such action
     return None
@@ -44,6 +49,7 @@ class WebApp:
         self.token = secrets.token_urlsafe(16)
         self._payload = "{}"
         self._phase: str | None = None
+        self._asking: str | None = None
         self._listeners: set[asyncio.Event] = set()
         self._closing = False
         self._runner: web.AppRunner | None = None
@@ -51,6 +57,7 @@ class WebApp:
     def publish(self, state: dict) -> None:
         self._payload = json.dumps(state)
         self._phase = state.get("phase")
+        self._asking = (state.get("prompt") or {}).get("kind")
         for changed in self._listeners:
             changed.set()
 
@@ -97,7 +104,8 @@ class WebApp:
             data = await request.json()
         except ValueError:
             raise web.HTTPBadRequest()
-        line = line_for(data.get("action"), data.get("value"), self._phase, self.dry_run) if isinstance(data, dict) else None
+        line = (line_for(data.get("action"), data.get("value"), self._phase, self.dry_run, self._asking)
+                if isinstance(data, dict) else None)
         if line is None:
             raise web.HTTPBadRequest(text="not allowed")
         self.console.feed(line)

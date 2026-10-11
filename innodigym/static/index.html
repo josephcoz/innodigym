@@ -33,7 +33,7 @@
       <div class="score-main">
         <div id="big" class="big idle">0</div>
         <div id="aim" class="aim" hidden>
-          <div class="aim-word">aim for</div>
+          <div id="aim-word" class="aim-word">aim for</div>
           <div id="aim-range" class="aim-range"></div>
           <div id="aim-side" class="aim-side"></div>
         </div>
@@ -62,7 +62,7 @@
         <h2 id="exercise"></h2>
         <div id="exercise-sub" class="sub"></div>
       </div>
-      <div class="weight-row">
+      <div id="weight-row" class="weight-row">
         <div class="weight"><span id="kg">–</span><span class="unit">kg</span></div>
         <div id="steppers" class="steppers" hidden>
           <button type="button" id="kg-down" aria-label="Lower the weight by 1 kg">−</button>
@@ -73,7 +73,10 @@
         <div id="cue-main" class="cue-main"></div>
         <div id="cue-sub" class="sub"></div>
       </div>
-      <img id="photo" class="photo" alt="" hidden>
+      <div id="photo-wrap" class="photo-wrap" hidden>
+        <img id="photo" class="photo" alt="">
+        <span id="start-tag" class="start-tag" hidden>Start here</span>
+      </div>
     </section>
   </main>
 
@@ -81,6 +84,7 @@
     <div class="status"><span id="dot" class="dot" aria-hidden="true"></span><span id="status">Starting…</span></div>
     <div class="actions">
       <button type="button" id="sim-button" class="primary" hidden>Simulate handle button</button>
+      <button type="button" id="start-timer" class="primary" hidden>Start</button>
       <button type="button" id="skip-exercise" hidden>Skip exercise</button>
       <button type="button" id="end">End session</button>
     </div>

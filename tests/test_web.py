@@ -17,8 +17,11 @@ from innodigym.workout import Console, Display, FakeMachine, Session
 PROGRAM = {"start_date": dt.date(2026, 10, 12), "step_kg": 2, "rest_seconds": 60, "max_kg": 50,
            "use_eccentric_mode": True, "eccentric_kg_factor": 1.0,
            "callouts": {"eccentric": {"title": "Eccentric set", "cue": "Up fast, 3 seconds down"}}}
+TIMED_PLAN = {"name": "Lift T: Test", "exercises": [
+    {"name": "Bicycle crunches", "sets": 2, "timed_seconds": 1, "note": "As many good reps as you can"},
+]}
 PLAN = {"name": "Lift T: Test", "exercises": [
-    {"name": "Seated row", "sets": 2, "reps": [2, 3], "weight_kg": 10},
+    {"name": "Bent-over reverse fly", "sets": 2, "reps": [2, 3], "weight_kg": 10},
     {"name": "Bar curls", "sets": 1, "reps": [2, 3], "weight_kg": 8, "eccentric_last_set": True},
 ]}
 TODAY = dt.date(2026, 10, 12)
@@ -40,6 +43,13 @@ class Actions(unittest.TestCase):
 
     def test_simulated_button_only_in_dry_run(self):
         self.assertEqual(line_for("button", None, "ready", True), "button")
+
+    def test_timed_rounds(self):
+        self.assertEqual(line_for("start_timer", None, "timed_ready", False), "start")
+        self.assertEqual(line_for("start_timer", None, "rest", False), "start")
+        self.assertIsNone(line_for("start_timer", None, "loaded", False))
+        self.assertEqual(line_for("answer", 120, "ask", False, asking="reps"), "120")
+        self.assertIsNone(line_for("answer", 120, "ask", False, asking="weight"))  # 120 kg is no weight
 
     def test_bad_values_are_refused(self):
         self.assertIsNone(line_for("weight", 500, "ready", False))
@@ -100,9 +110,9 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
         self.console = Console(stdin=False)
         self.display = Display()
 
-    def session(self):
+    def session(self, plan=PLAN, today=TODAY):
         with mock.patch("builtins.print"):
-            return Session(self.machine, self.console, self.display, "t", PLAN, PROGRAM, TODAY, self.log)
+            return Session(self.machine, self.console, self.display, "t", plan, PROGRAM, today, self.log)
 
     async def until(self, check, seconds=3.0):
         for _ in range(int(seconds / 0.005)):
@@ -148,7 +158,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.display.state["phase"], "done")
         rows = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual([(row["exercise"], row["set"], row["kg"], row["mode"]) for row in rows],
-                         [("Seated row", 1, 10, "standard"), ("Seated row", 2, 11, "standard"),
+                         [("Bent-over reverse fly", 1, 10, "standard"), ("Bent-over reverse fly", 2, 11, "standard"),
                           ("Bar curls", 1, 8, "eccentric")])
         self.assertEqual(rows[0]["reps"], 3)
 
@@ -166,7 +176,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             run = asyncio.create_task(self.session().run())
             await self.until(lambda s: s.get("phase") == "ready")
             state = self.display.state
-            self.assertEqual((state["exercise"]["name"], state["set"]["number"]), ("Seated row", 2))
+            self.assertEqual((state["exercise"]["name"], state["set"]["number"]), ("Bent-over reverse fly", 2))
             self.assertEqual(len(state["logged"]), 1)  # the earlier set shows on the page
 
             self.console.feed("s")  # skip the rest of this exercise
@@ -180,6 +190,60 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             await self.until(lambda s: s.get("phase") == "ready")
             self.assertEqual(self.display.state["exercise"]["name"], "Bar curls")  # the skip was remembered
             run.cancel()
+
+    async def test_the_photo_follows_the_cable(self):
+        with mock.patch("builtins.print"):
+            run = asyncio.create_task(self.session().run())
+            await self.until(lambda s: s.get("phase") == "ready")
+            self.assertEqual(self.display.state["set"]["poses"]["start"], "short")
+            seen = []
+            self.display._on_change = lambda s: seen.append(s["reps"].get("pose")) if s.get("phase") == "loaded" else None
+            await self.do_set(3)
+            await self.until(lambda s: s["phase"] == "rest")
+            run.cancel()
+            await asyncio.gather(run, return_exceptions=True)  # let it save on the way out
+        changes = [pose for i, pose in enumerate(seen) if i == 0 or pose != seen[i - 1]]
+        self.assertEqual(changes[0], "short")  # opens on the start pose
+        self.assertGreaterEqual(changes.count("long"), 2)  # then out and back with each rep
+        self.assertEqual(json.loads(self.log.read_text().splitlines()[0])["travel"], 300)  # kept for next time
+
+    async def test_timed_rounds_off_the_machine(self):
+        with mock.patch("builtins.print"):
+            run = asyncio.create_task(self.session(TIMED_PLAN).run())
+            await self.until(lambda s: s.get("phase") == "timed_ready")
+            state = self.display.state
+            self.assertTrue(state["set"]["timed"])
+            self.assertIsNone(state["set"]["beat"])
+            with mock.patch.object(self.machine, "set_weight", side_effect=AssertionError("machine touched")):
+                self.console.feed("start")
+                await self.until(lambda s: s["phase"] == "timed")
+                await self.until(lambda s: s["phase"] == "ask" and s["prompt"]["kind"] == "reps")
+                self.console.feed("24")
+                await self.until(lambda s: s["phase"] == "rest" and s["logged"])
+                self.console.feed("q")
+                with self.assertRaises(workout.Quit):
+                    await asyncio.wait_for(run, 3)
+
+            # later the same day: picks up at round 2
+            self.machine, self.console, self.display = FakeMachine(50), Console(stdin=False), Display()
+            run = asyncio.create_task(self.session(TIMED_PLAN).run())
+            await self.until(lambda s: s.get("phase") == "timed_ready")
+            self.assertEqual(self.display.state["set"]["number"], 2)
+            self.console.feed("start")
+            await self.until(lambda s: s["phase"] == "ask")
+            self.console.feed("21")
+            await asyncio.wait_for(run, 3)
+            self.assertEqual(self.display.state["phase"], "done")
+
+            # two days later: last session's counts are the numbers to beat
+            self.machine, self.console, self.display = FakeMachine(50), Console(stdin=False), Display()
+            run = asyncio.create_task(self.session(TIMED_PLAN, TODAY + dt.timedelta(days=2)).run())
+            await self.until(lambda s: s.get("phase") == "timed_ready")
+            self.assertEqual(self.display.state["exercise"]["previous"], [24, 21])
+            self.assertEqual(self.display.state["set"]["beat"], 24)
+            run.cancel()
+        rows = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual([(row["set"], row["reps"], row["mode"]) for row in rows], [(1, 24, "timed"), (2, 21, "timed")])
 
     async def test_weight_is_never_changed_while_loaded(self):
         with mock.patch("builtins.print"):

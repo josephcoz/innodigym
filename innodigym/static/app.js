@@ -6,8 +6,9 @@ const $ = (id) => document.getElementById(id);
 const FINAL = new Set(["done", "stopped", "error"]);
 const CALLOUT_REPS = 3; // by the third rep you know what kind of set it is
 let state = {};
-let frame = 0; // which of the two photos is showing
+let frame = 0; // which of the two photos is showing between sets
 let fixing = false;
+let audio = null;
 
 function send(action, value) {
   fetch(`/command?t=${encodeURIComponent(token)}`, {
@@ -43,20 +44,47 @@ function button(text, onClick, className) {
   return node;
 }
 
+// A short tone when a timed round ends. Browsers only allow sound after a click on the page.
+addEventListener("pointerdown", () => {
+  if (!audio && window.AudioContext) audio = new AudioContext();
+}, { once: true });
+
+function beep() {
+  if (!audio) return;
+  const tone = audio.createOscillator();
+  const volume = audio.createGain();
+  tone.frequency.value = 880;
+  volume.gain.setValueAtTime(0.25, audio.currentTime);
+  volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.6);
+  tone.connect(volume).connect(audio.destination);
+  tone.start();
+  tone.stop(audio.currentTime + 0.6);
+}
+
 function pictures() {
   const fromSet = state.set && state.set.pictures;
   return fromSet && fromSet.length ? fromSet : (state.exercise && state.exercise.pictures) || [];
 }
 
+// Under load the photo follows the cable; between sets the two photos alternate, and the one
+// showing where the exercise starts is tagged.
 function showPhoto() {
   const files = pictures();
-  const photo = $("photo");
-  photo.hidden = files.length === 0;
+  const poses = state.set && state.set.poses;
+  $("photo-wrap").hidden = files.length === 0;
   if (!files.length) return;
-  const file = files[frame % files.length];
+  let file = files[frame % files.length];
+  let tagged = false;
+  if (poses && state.phase === "loaded") {
+    file = poses[(state.reps && state.reps.pose) || poses.start];
+  } else if (poses) {
+    tagged = file === poses[poses.start] && ["ready", "rest", "blocked"].includes(state.phase);
+  }
+  const photo = $("photo");
   const src = `/pictures/${file}`;
   if (photo.getAttribute("src") !== src) photo.src = src;
-  photo.alt = `${state.exercise ? state.exercise.name : "Exercise"}, position ${(frame % files.length) + 1} of ${files.length}`;
+  photo.alt = `${state.exercise ? state.exercise.name : "Exercise"}, position ${files.indexOf(file) + 1} of ${files.length}`;
+  $("start-tag").hidden = !tagged;
 }
 
 function renderHeader() {
@@ -76,14 +104,20 @@ function renderScore() {
   const { phase, set } = state;
   const reps = state.reps || { count: 0, left: 0, right: 0, top: false };
   const logged = state.logged || [];
+  const timed = Boolean(set && set.timed);
   const resting = phase === "rest" && state.rest;
+  const running = phase === "timed" && state.timer;
   const big = $("big");
 
-  $("score-label").textContent = resting ? "Rest" : "Reps";
+  $("score-label").textContent = resting ? "Rest" : timed ? (running ? "Time" : "Round") : "Reps";
   big.className = "big";
   if (resting) {
     big.textContent = clock(state.rest.remaining);
     big.classList.add("rest");
+  } else if (timed) {
+    big.textContent = clock(state.timer ? state.timer.remaining : set.seconds);
+    big.classList.add("rest");
+    if (!running) big.classList.add("idle");
   } else {
     big.textContent = phase === "loaded" ? reps.count : 0;
     if (phase !== "loaded") big.classList.add("idle");
@@ -92,9 +126,10 @@ function renderScore() {
 
   let setText = "";
   if (set) {
-    setText = `${resting ? "Next: set" : "Set"} ${set.number} of ${set.of}`;
+    const word = timed ? "round" : "set";
+    setText = `${resting ? `Next: ${word}` : capital(word)} ${set.number} of ${set.of}`;
     if (set.part) setText += ` · ${set.part}`;
-    if (set.last && set.of > 1) setText += " · last set";
+    if (set.last && set.of > 1) setText += ` · last ${word}`;
   }
   $("set-text").textContent = setText;
 
@@ -107,17 +142,24 @@ function renderScore() {
     $("callout-cue").textContent = callout.cue;
   }
 
-  $("aim").hidden = !set || resting;
-  if (set) {
+  // A machine set aims for a rep range; a timed round shows last session's count to beat.
+  const beat = timed && set.beat !== null && set.beat !== undefined;
+  $("aim").hidden = !set || resting || (timed && !beat);
+  if (set && !timed) {
+    $("aim-word").textContent = "aim for";
     $("aim-range").textContent = range(set.target);
     $("aim-side").textContent = set.per_side
       ? phase === "loaded" ? `L ${reps.left} · R ${reps.right}` : "each side"
       : "";
+  } else if (beat) {
+    $("aim-word").textContent = "last time";
+    $("aim-range").textContent = set.beat;
+    $("aim-side").textContent = "reps";
   }
 
   // One cell per rep up to the top of the range; the target zone is outlined.
   const track = $("track");
-  if (set) {
+  if (set && set.target) {
     const [low, high] = set.target;
     const last = logged[logged.length - 1];
     const filled = phase === "loaded" ? reps.count : resting && last ? last.reps : 0;
@@ -127,18 +169,22 @@ function renderScore() {
       element("div", undefined, i < filled ? "filled" : i >= low - 1 ? "zone" : "")));
   } else {
     track.replaceChildren();
+    track.removeAttribute("aria-label");
   }
 
+  const describe = (row) => (row.kg === null
+    ? `Round ${row.set}: ${plural(row.reps, "rep")}`
+    : `Set ${row.set}${row.part ? ` ${row.part}` : ""}: ${plural(row.reps, "rep")} at ${row.kg} kg`);
   const history = $("history");
   history.replaceChildren();
   const summary = state.summary || [];
   if (resting && logged.length) {
     const last = logged[logged.length - 1];
-    history.append(element("strong", `Logged ${plural(last.reps, "rep")} at ${last.kg} kg`));
-    const earlier = logged.slice(0, -1).map((row) => `Set ${row.set}: ${row.reps}`).join(" · ");
+    history.append(element("strong", `Logged ${plural(last.reps, "rep")}${last.kg === null ? "" : ` at ${last.kg} kg`}`));
+    const earlier = logged.slice(0, -1).map((row) => `${row.kg === null ? "Round" : "Set"} ${row.set}: ${row.reps}`).join(" · ");
     history.append([capital(last.verdict), earlier].filter(Boolean).join(" · "));
   } else if (logged.length) {
-    history.textContent = logged.map((row) => `Set ${row.set}${row.part ? ` ${row.part}` : ""}: ${plural(row.reps, "rep")} at ${row.kg} kg`).join(" · ");
+    history.textContent = logged.map(describe).join(" · ");
   } else if (summary.length && phase !== "done") {
     const previous = summary[summary.length - 1];
     history.textContent = `${previous.exercise}. ${previous.lines.join(" ")}`;
@@ -152,6 +198,7 @@ function renderScore() {
 
 function renderDetail() {
   const { phase, set, exercise } = state;
+  const timed = Boolean(set && set.timed);
   const waiting = phase === "ready" || phase === "rest";
   $("detail-label").hidden = phase !== "rest";
   if (exercise) {
@@ -164,14 +211,18 @@ function renderDetail() {
     $("exercise").textContent = main;
     $("exercise-sub").textContent = parts.join(" · ");
   }
-  $("kg").textContent = set ? set.kg : "–";
-  $("steppers").hidden = !set || !waiting;
+  $("weight-row").hidden = timed;
+  $("kg").textContent = set && set.kg !== null ? set.kg : "–";
+  $("steppers").hidden = !set || timed || !waiting;
 
   const cue = $("cue-main");
   cue.className = "cue-main";
   if (!set) {
     cue.textContent = "";
     $("cue-sub").textContent = "";
+  } else if (timed) {
+    cue.textContent = capital(set.effort);
+    $("cue-sub").textContent = `${clock(set.seconds)} a round · off the machine`;
   } else if (set.eccentric) {
     cue.textContent = `Eccentric: ${set.eccentric.up} kg up, ${set.eccentric.down} kg down`;
     cue.classList.add("eccentric");
@@ -182,32 +233,46 @@ function renderDetail() {
     if (exercise && exercise.note) notes.push(exercise.note);
     $("cue-sub").textContent = notes.join(" · ");
   }
-
-  if (phase === "loaded") frame = (state.reps ? state.reps.count : 0) % 2; // flip with each rep
   showPhoto();
 }
 
 function renderFooter() {
-  const { phase } = state;
+  const { phase, set } = state;
+  const timed = Boolean(set && set.timed);
   const top = state.reps && state.reps.top;
   const text = {
     starting: "Starting…",
     connecting: "Looking for the machine…",
     choose: "Choose a session.",
-    ask: "Waiting for a weight.",
+    ask: state.prompt && state.prompt.kind === "reps" ? "Time. How many reps?" : "Waiting for a weight.",
     ready: "Press the handle button to load when ready.",
-    rest: "Resting. The handle button starts the next set.",
+    rest: timed ? "Resting. Start the next round when you are ready."
+                : "Resting. The handle button starts the next set.",
     loaded: top ? "Top of the range. Press the handle button to finish the set."
                 : "Loaded. Press the handle button again when the set is done.",
     blocked: "The machine is loaded. Unload it with the handle button to continue.",
+    timed_ready: "Press Start when you are ready.",
+    timed: "Go. As many good reps as you can.",
     done: "Session complete.",
   }[phase] || state.message || "";
   $("status").textContent = text;
-  $("dot").className = `dot${phase === "loaded" ? " on" : ""}`;
-  const active = ["ready", "rest", "loaded", "blocked"].includes(phase);
+  $("dot").className = `dot${phase === "loaded" || phase === "timed" ? " on" : ""}`;
+  const active = ["ready", "rest", "loaded", "blocked"].includes(phase) && !timed;
   $("sim-button").hidden = !(state.dry_run && active);
-  $("skip-exercise").hidden = !(phase === "ready" || phase === "rest");
+  $("start-timer").hidden = !(timed && (phase === "timed_ready" || phase === "rest"));
+  $("skip-exercise").hidden = !["ready", "rest", "timed_ready"].includes(phase);
   $("end").hidden = FINAL.has(phase);
+}
+
+function numberForm(labelText, buttonText, max, onSubmit) {
+  const form = element("form", undefined, "actions");
+  const input = element("input");
+  input.type = "number"; input.min = 0; input.max = max; input.id = "answer"; input.required = true;
+  const label = element("label", labelText); label.htmlFor = "answer";
+  const submit = element("button", buttonText, "primary"); submit.type = "submit";
+  form.append(input, label, submit);
+  form.addEventListener("submit", (event) => { event.preventDefault(); onSubmit(Number(input.value)); });
+  return form;
 }
 
 function renderOverlay() {
@@ -226,15 +291,12 @@ function renderOverlay() {
     }
     row.append(button("Not today", () => send(prompt.missed ? "quit" : "choose", "none")));
     nodes.push(row);
+  } else if (phase === "ask" && prompt && prompt.kind === "reps") {
+    nodes.push(element("h2", "How many reps?"), element("p", "Type the number you got in that round."),
+      numberForm("reps", "Save", 200, (value) => send("answer", value)));
   } else if (phase === "ask" && prompt) {
-    const form = element("form", undefined, "actions");
-    const input = element("input");
-    input.type = "number"; input.min = 2; input.max = 75; input.id = "answer"; input.required = true;
-    const label = element("label", "kg"); label.htmlFor = "answer";
-    const submit = element("button", "Set weight", "primary"); submit.type = "submit";
-    form.append(input, label, submit);
-    form.addEventListener("submit", (event) => { event.preventDefault(); send("answer", Number(input.value)); });
-    nodes.push(element("h2", "Starting weight"), element("p", prompt.text.replace(/:$/, ".")), form);
+    nodes.push(element("h2", "Starting weight"), element("p", prompt.text.replace(/:$/, ".")),
+      numberForm("kg", "Set weight", 75, (value) => send("answer", value)));
   } else if (phase === "done") {
     nodes.push(element("h2", "Session complete"));
     const list = element("ul");
@@ -251,8 +313,8 @@ function renderOverlay() {
   } else if (!token) {
     nodes.push(element("h2", "Open from the terminal"), element("p", "Use the link that workout printed in the terminal."));
   }
-  // Rebuilding the weight form on every update would wipe what is being typed.
-  const key = `${phase}:${nodes.length}:${(state.summary || []).length}`;
+  // Rebuilding a number form on every update would wipe what is being typed.
+  const key = `${phase}:${prompt ? prompt.kind : ""}:${nodes.length}:${(state.summary || []).length}`;
   if (panel.dataset.key !== key || phase !== "ask") {
     panel.replaceChildren(...nodes);
     panel.dataset.key = key;
@@ -275,6 +337,7 @@ $("kg-up").addEventListener("click", () => state.set && send("weight", state.set
 $("skip-rest").addEventListener("click", () => send("skip_rest"));
 $("skip-exercise").addEventListener("click", () => send("skip_exercise"));
 $("sim-button").addEventListener("click", () => send("button"));
+$("start-timer").addEventListener("click", () => send("start_timer"));
 $("fix-reps").addEventListener("click", () => {
   const logged = state.logged || [];
   fixing = true;
@@ -303,7 +366,7 @@ $("end").addEventListener("click", () => {
   endArmed = setTimeout(() => { end.textContent = "End session"; end.classList.remove("confirm"); endArmed = null; }, 3000);
 });
 
-// Between sets the photo alternates on its own; under load it follows the rep count.
+// Between sets the photos alternate on their own; under load showPhoto() follows the cable.
 setInterval(() => {
   if (state.phase !== "loaded") { frame += 1; showPhoto(); }
 }, 1500);
@@ -315,7 +378,9 @@ render();
 if (token) {
   const events = new EventSource(`/events?t=${encodeURIComponent(token)}`);
   events.onmessage = (message) => {
+    const before = state.phase;
     state = JSON.parse(message.data);
+    if (before === "timed" && state.phase !== "timed") beep(); // the round's time is up
     for (const file of pictures()) new Image().src = `/pictures/${file}`; // warm both frames
     render();
     if (FINAL.has(state.phase)) events.close();
