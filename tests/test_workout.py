@@ -1,8 +1,10 @@
 import datetime as dt
+import os
 import re
 import unittest
+from unittest import mock
 
-from innodigym.workout import (SOUNDS, PoseTracker, counted_reps, effort_text, expected_travel, load_yaml, movements, next_kg,
+from innodigym.workout import (SOUNDS, PoseTracker, counted_reps, effort_text, expected_travel, keep_awake, load_yaml, movements, next_kg,
                                plan_for_today, praise_for, praise_list, reps_text, sets_done_today, sets_for,
                                started_today, week_number)
 
@@ -199,6 +201,18 @@ class Praise(unittest.TestCase):
             picked.append(pick["text"])
         self.assertEqual(len(set(picked[:-1])), len(phrases))  # no repeats until the list has gone round
         self.assertEqual(picked[-1], picked[0])
+
+
+class ScreenStaysOn(unittest.TestCase):
+    def test_it_is_tied_to_this_process(self):
+        with mock.patch("subprocess.Popen") as popen:
+            self.assertIs(keep_awake(), popen.return_value)
+        # -d keeps the display on; -w ends it with the workout, however the workout ends
+        popen.assert_called_once_with(["/usr/bin/caffeinate", "-d", "-i", "-w", str(os.getpid())])
+
+    def test_without_caffeinate_the_session_still_runs(self):
+        with mock.patch("subprocess.Popen", side_effect=FileNotFoundError):
+            self.assertIsNone(keep_awake())
 
 
 class Plans(unittest.TestCase):

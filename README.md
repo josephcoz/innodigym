@@ -31,6 +31,9 @@ movement. Under load the photo follows the cable, switching about halfway throug
 between sets the two photos alternate, with the starting position tagged. It listens on 127.0.0.1 only, and each run uses a one-time
 token so no other page can send it commands.
 
+While `workout` runs it keeps the Mac's screen on (macOS's own `caffeinate`, which stops with the
+program however it ends). `keep_screen_on: false` in `plans/program.yaml` turns that off.
+
 For each set the app sets the weight and waits. You press the handle button to load, it counts
 reps from the machine, and the set ends when you press the button again. The rest countdown is
 advisory: pressing the handle button starts the next set whenever you are ready. The page can

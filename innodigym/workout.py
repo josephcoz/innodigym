@@ -11,6 +11,7 @@ import json
 import math
 import os
 import pathlib
+import subprocess
 import sys
 import traceback
 from dataclasses import dataclass
@@ -137,6 +138,18 @@ def note_error(path: pathlib.Path, text: str) -> None:
     path.parent.mkdir(exist_ok=True)
     with path.open("a") as out:
         out.write(f"{time_now()} {text}\n")
+
+
+def keep_awake() -> subprocess.Popen | None:
+    """Keep the Mac's screen on for as long as this program runs.
+
+    caffeinate ships with macOS. -w ties it to this process, so it goes when the workout does,
+    however that ends.
+    """
+    try:
+        return subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-w", str(os.getpid())])
+    except OSError:
+        return None  # not a Mac: the session runs all the same
 
 
 class PoseTracker:
@@ -972,6 +985,7 @@ async def main(key: str | None, dry_run: bool, test_kg: int | None = None, termi
                open_browser: bool = True) -> None:
     program = load_yaml("program")
     today = dt.date.today()
+    awake = keep_awake() if program.get("keep_screen_on", True) else None
     web = None
     if terminal:
         console, display = Console(), Display()
@@ -1046,3 +1060,5 @@ async def main(key: str | None, dry_run: bool, test_kg: int | None = None, termi
     finally:
         if web:
             await web.stop()
+        if awake:
+            awake.terminate()
