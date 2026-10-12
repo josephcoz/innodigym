@@ -99,6 +99,28 @@ decoded from real sets later, without having to collect the data again.
   the link still up). Whether unloading while the cable is still moving causes it is unknown.
   The client asks again up to five times, then reopens the link; `logs/errors.log` records each.
 
+## The two motors, and VT Fit's "bench" option
+
+Looked into on 2026-10-12, after eccentric sets with the long bar felt uneven side to side.
+
+- **Each motor follows its own cable** (observed, from the samples of 2026-10-12). Telemetry
+  reports a force per side, and in eccentric mode each side switches between half and full on
+  its own. With the bar, the two sides were applying different forces in 52 of 280 polls on
+  eccentric sets (19%) against 14 of 363 on standard sets (4%).
+- **VT Fit has no mode that ties the sides together** (inferred from the app's bundle, not from
+  the wire). Its text and code name four force modes (Standard, Eccentric, Chain, Speed) and
+  these settings: Bench Press Protect, Smart load off, Handle mode, Adjustable after startup,
+  unit, volume, broadcast. Nothing about syncing, linking or balancing.
+- **"Bench Press Protect"** (`wotui` in the app's settings; inferred from the bundle) is a
+  safety release worked out in the app: "Tilt long rod, automatic Load-Off", "only effective when
+  connecting to the app". The code has `caculatWoTui` and `checkWoTuiSafe` beside the one
+  power-control sender, so it most likely watches the two cable positions and sends the unload
+  command `05 02`. Not yet watched on the wire: the tilt it reacts to is unknown.
+- Telemetry bytes 6 and 7 were `00 00` in every sample of 2026-10-12, in both modes. Unknown.
+- Still to do, with the machine: listen (`cli.py monitor --attach`) while VT Fit runs a bench
+  exercise with Bench Press Protect on and the bar is tilted, and look through the machine's own
+  menu for a bar or two-sided setting.
+
 ## Never send
 
 The load command `05 04`, and any weight or mode change while the machine reports loaded: only
