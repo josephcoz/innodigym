@@ -42,12 +42,16 @@ def line_for(action, value, phase: str | None, dry_run: bool, asking: str | None
         return "start"  # starts the clock for a round off the machine; ignored by a machine set
     if action == "button" and dry_run:
         return "button"  # presses the simulated handle button; the real machine has no such action
+    if action == "pick" and phase == "gallery" and whole and 0 <= value < 100:
+        return f"pick {value}"  # the demo: try this exercise
+    if action == "back" and phase == "demo_ready":
+        return "back"  # the demo: back to all the exercises; never while the machine is loaded
     return None
 
 
 class WebApp:
-    def __init__(self, console: Console, dry_run: bool, port: int):
-        self.console, self.dry_run, self.port = console, dry_run, port
+    def __init__(self, console: Console, dry_run: bool, port: int, page: str = "index.html"):
+        self.console, self.dry_run, self.port, self.page = console, dry_run, port, page
         self.token = secrets.token_urlsafe(16)
         self._payload = "{}"
         self._phase: str | None = None
@@ -74,7 +78,7 @@ class WebApp:
         return secrets.compare_digest(request.query.get("t", ""), self.token)
 
     async def _index(self, request: web.Request) -> web.StreamResponse:
-        return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+        return web.FileResponse(STATIC / self.page, headers={"Cache-Control": "no-store"})
 
     async def _events(self, request: web.Request) -> web.StreamResponse:
         if not self._authorized(request):

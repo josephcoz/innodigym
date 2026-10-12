@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try the machine</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<!-- The guest's page: pick an exercise, then just the count. Drawn at 1440 × 900 like the workout page. -->
+<div id="stage" class="stage">
+
+  <header class="top">
+    <h1 id="title">Try the machine</h1>
+    <div class="meta">
+      <span id="badge" class="badge" hidden>Dry run</span>
+      <span id="where"></span>
+    </div>
+  </header>
+
+  <main id="gallery" class="gallery" hidden></main>
+
+  <main id="one" class="body" hidden>
+    <section class="score" aria-live="polite">
+      <div class="score-head">
+        <div id="score-label" class="label">Reps</div>
+      </div>
+      <div class="score-main">
+        <div id="big" class="big idle">0</div>
+      </div>
+      <div class="score-foot">
+        <div class="history-row"><div id="last" class="history"></div></div>
+      </div>
+    </section>
+
+    <section class="detail">
+      <div class="names">
+        <div id="equipment" class="label"></div>
+        <h2 id="exercise"></h2>
+        <div id="exercise-sub" class="sub"></div>
+      </div>
+      <div class="weight-row">
+        <div class="weight"><span id="kg">–</span><span class="unit">kg</span></div>
+        <div id="steppers" class="steppers" hidden>
+          <button type="button" id="kg-down" aria-label="Lower the weight by 1 kg">−</button>
+          <button type="button" id="kg-up" aria-label="Raise the weight by 1 kg">+</button>
+        </div>
+      </div>
+      <div id="pounds" class="sub"></div>
+      <div id="photo-wrap" class="photo-wrap">
+        <img id="photo" class="photo" alt="">
+        <span id="start-tag" class="start-tag" hidden>Start here</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <div class="status"><span id="dot" class="dot" aria-hidden="true"></span><span><span id="status">Starting</span><span id="dots" class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span></div>
+    <div class="actions">
+      <button type="button" id="sim-button" class="primary" hidden>Simulate handle button</button>
+      <button type="button" id="back" hidden>All exercises</button>
+      <button type="button" id="end" hidden>End demo</button>
+    </div>
+  </footer>
+
+  <div id="overlay" class="overlay" hidden>
+    <div id="panel" class="panel"></div>
+  </div>
+</div>
+<script src="/static/demo.js"></script>
+</body>
+</html>

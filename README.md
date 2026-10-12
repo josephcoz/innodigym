@@ -23,6 +23,7 @@ macOS will ask to allow Bluetooth for the terminal on first use.
 ./workout a --test     # real machine, every set at 5 kg, throwaway log
 ./workout --dry-run    # no machine; a button on the page stands in for the handle button
 ./workout --terminal   # no web page; everything in the terminal
+./workout demo         # the try-it page for guests (below)
 ```
 
 `workout` starts a small web app on this Mac and opens it in the browser: the day's title, the
@@ -85,6 +86,21 @@ the right number. If it does not come back, a set that had reached the low end o
 is logged with the reps counted so far and marked `interrupted`, and a shorter one is left to do
 again. Every unanswered request, reconnect and error goes to `logs/errors.log` with the exercise,
 the set and the machine's last reply.
+
+## Demo
+
+`./workout demo` opens a page for someone trying the machine for the first time: the 14 machine
+movements from the plans, each with its two photos alternating. Clicking one sets the machine to
+a light weight for it and shows a rep count, nothing else: no targets, no rest, no log. The count
+runs from the moment the handle button loads the machine until it is pressed again, stays up
+afterwards, and starts from 0 on the next go. As in a workout, only the person turns the weight
+on, and the weight, the exercise and "All exercises" cannot be changed while it is on.
+
+`plans/demo.yaml` lists the exercises and their starting weights (per cable): 10 kg on the long
+bar for the big lifts, which is an empty barbell's 44 lb in all; 5 kg for bar curls and for
+handles; 3 kg for raises and flys. − / + on the page moves 1 kg at a time up to `max_kg` (20),
+and the weight goes back to the starting one each time an exercise is picked.
+`./workout demo --dry-run` runs it without the machine.
 
 ## Commands
 

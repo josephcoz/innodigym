@@ -400,34 +400,19 @@ class SetResult:
         return fields if self.gap_seconds is None else {**fields, "gap_seconds": self.gap_seconds}
 
 
-class Session:
-    def __init__(self, machine, console: Console, display: Display, key: str, plan: dict, program: dict,
-                 today: dt.date, log_path: pathlib.Path = LOG, force_kg: int | None = None):
+class Watcher:
+    """What a session and the demo share: the page, the errors log, and readings that survive a dropped link."""
+
+    def __init__(self, machine, console: Console, display: Display, errors_path: pathlib.Path):
         self.machine, self.console, self.display = machine, console, display
-        self.plan, self.program = plan, program
-        self.key = key
-        self.today = today
-        self.week = week_number(program["start_date"], today)
-        self.log_path = log_path
-        self.history = read_history(log_path)
-        self.skip_path = log_path.with_name(log_path.stem + "-skipped.jsonl")
-        self.samples_path = samples_path(log_path, today)
-        self.errors_path = log_path.with_name("errors.log")
-        self.force_kg = force_kg
-        self._unsaved: dict | None = None
-        self._logged: list[dict] = []  # this exercise's sets, for the page
-        self._summary: list[dict] = []  # "next time" lines per finished exercise
-        self._rest_end = 0.0  # set when a set ends, so the rest runs from then whatever comes next
-        self._rest_total = program["rest_seconds"]
+        self.errors_path = errors_path
         self._last_frame = None
-        self._last_set_end: float | None = None  # this run only, so a resumed session starts without a gap
-        self._mode_set: tuple[int | None, str] = (None, "standard")
 
     def show(self, text: str | None = None, **changes) -> None:
         self.display.show(text, **changes)
 
     def note(self, text: str) -> None:
-        """Write a problem to the errors log, with where the session was and the machine's last reply."""
+        """Write a problem to the errors log, with where things stood and the machine's last reply."""
         state = self.display.state
         where = [(state.get("exercise") or {}).get("name"), (state.get("set") or {}).get("text"),
                  f"phase {state.get('phase')}"]
@@ -464,6 +449,28 @@ class Session:
         self.note("reconnected")
         self.show("    Reconnected.", link=None)
         return self._last_frame
+
+
+class Session(Watcher):
+    def __init__(self, machine, console: Console, display: Display, key: str, plan: dict, program: dict,
+                 today: dt.date, log_path: pathlib.Path = LOG, force_kg: int | None = None):
+        super().__init__(machine, console, display, log_path.with_name("errors.log"))
+        self.plan, self.program = plan, program
+        self.key = key
+        self.today = today
+        self.week = week_number(program["start_date"], today)
+        self.log_path = log_path
+        self.history = read_history(log_path)
+        self.skip_path = log_path.with_name(log_path.stem + "-skipped.jsonl")
+        self.samples_path = samples_path(log_path, today)
+        self.force_kg = force_kg
+        self._unsaved: dict | None = None
+        self._logged: list[dict] = []  # this exercise's sets, for the page
+        self._summary: list[dict] = []  # "next time" lines per finished exercise
+        self._rest_end = 0.0  # set when a set ends, so the rest runs from then whatever comes next
+        self._rest_total = program["rest_seconds"]
+        self._last_set_end: float | None = None  # this run only, so a resumed session starts without a gap
+        self._mode_set: tuple[int | None, str] = (None, "standard")
 
     def _rest_for(self, seconds: int) -> None:
         """Start the rest clock now, as a set ends. 0 means there is nothing to rest from."""

@@ -262,8 +262,9 @@ def main() -> None:
     p_watch.add_argument("--duration", type=float, default=45.0)
 
     p_workout = sub.add_parser("workout", help="run a guided session from plans/")
-    p_workout.add_argument("session", nargs="?", choices=["a", "b", "c"],
-                           help="omit to use today's session from plans/program.yaml")
+    p_workout.add_argument("session", nargs="?", choices=["a", "b", "c", "demo"],
+                           help="omit to use today's session from plans/program.yaml; "
+                                "demo opens the try-it page for guests")
     p_workout.add_argument("--dry-run", action="store_true", help="no machine; simulated reps")
     p_workout.add_argument("--test", nargs="?", type=int, const=5, metavar="KG",
                            help="real machine, every set at KG (default 5), throwaway log")
@@ -281,10 +282,15 @@ def main() -> None:
     elif args.command == "info":
         asyncio.run(info(args.target, args.scan_seconds))
     elif args.command == "workout":
-        from . import workout
+        from . import demo, workout
 
+        if args.session == "demo" and (args.test or args.terminal):
+            parser.error("the demo has its own light weights and needs its page: use it without --test or --terminal")
         try:
-            asyncio.run(workout.main(args.session, args.dry_run, args.test, args.terminal, not args.no_open))
+            if args.session == "demo":
+                asyncio.run(demo.main(args.dry_run, not args.no_open))
+            else:
+                asyncio.run(workout.main(args.session, args.dry_run, args.test, args.terminal, not args.no_open))
         except KeyboardInterrupt:
             print("\nInterrupted.")
     elif args.command == "review":

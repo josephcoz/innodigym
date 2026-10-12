@@ -1,0 +1,23 @@
+# `workout demo`: the exercises a guest can try, in the order the page shows them, and the light
+# weight each one starts at. kg is per cable, as everywhere else; the machine's minimum is 2.
+# `movement` is the name in pictures/index.json, which supplies the photos and the cable poses.
+max_kg: 20   # as far as − / + on the page will go
+
+exercises:
+  # Long bar. The big lifts start at an empty barbell: 10 kg a side is 44 lb in all.
+  - {movement: "Flat bench press (long bar)", name: Flat bench press, equipment: Long bar, kg: 10}
+  - {movement: "Incline press (bench ~30°)", name: Incline press, equipment: Long bar, kg: 10, note: "Bench at about 30°"}
+  - {movement: "Squats (bar)", name: Squat, equipment: Long bar, kg: 10}
+  - {movement: "Romanian deadlift (bar)", name: Romanian deadlift, equipment: Long bar, kg: 10, note: "Start standing tall"}
+  - {movement: Bar curls, name: Bar curl, equipment: Long bar, kg: 5}
+  # Handles: about 10 lb each.
+  - {movement: Seated shoulder press, name: Shoulder press, equipment: Two handles, kg: 5}
+  - {movement: "Chest-supported row (incline bench)", name: Chest-supported row, equipment: Two handles, kg: 5, note: "Face down on the incline bench"}
+  - {movement: "Single-arm bent-over row (knee on bench)", name: Single-arm row, equipment: One handle, kg: 5, note: "Knee on the bench"}
+  - {movement: Single-arm curls, name: Single-arm curl, equipment: One handle, kg: 5}
+  - {movement: Overhead triceps extension, name: Triceps extension, equipment: One handle, kg: 5}
+  - {movement: Split squats, name: Split squat, equipment: Two handles, kg: 5}
+  # Small muscles, long levers: lighter still.
+  - {movement: "Lateral raises (one handle)", name: Lateral raise, equipment: One handle, kg: 3}
+  - {movement: Bent-over reverse fly, name: Reverse fly, equipment: Two handles, kg: 3}
+  - {movement: Cable chest fly, name: Chest fly, equipment: Two handles, kg: 3, note: "Lying on the bench"}
