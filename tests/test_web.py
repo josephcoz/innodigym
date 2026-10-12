@@ -184,7 +184,13 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             await self.until(lambda s: s["set"]["kg"] == 11)
 
             await self.do_set(3)  # the handle button during the rest starts the next set
-            await self.until(lambda s: s["exercise"]["index"] == 2 and s["phase"] == "ready")
+            # the exercise is finished: the rest before the next one runs with that one already up
+            await self.until(lambda s: s["exercise"]["index"] == 2 and s["phase"] == "rest")
+            state = self.display.state
+            self.assertGreater(state["rest"]["remaining"], 50)
+            self.assertEqual((state["exercise"]["name"], state["set"]["number"], state["logged"]), ("Bar curls", 1, []))
+            self.console.feed("rest")
+            await self.until(lambda s: s["phase"] == "ready")
             state = self.display.state
             self.assertEqual(state["set"]["mode"], "eccentric")
             self.assertEqual(state["set"]["eccentric"], {"up": 4.0, "down": 8})
@@ -192,7 +198,7 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Next time", state["summary"][0]["lines"][0])
 
             await self.do_set(2)
-            await asyncio.wait_for(run, 3)
+            await asyncio.wait_for(run, 3)  # and no rest after the last exercise: straight to the end
         self.assertEqual(self.display.state["phase"], "done")
         self.assertEqual(self.display.state["praise"], workout.praise_list()[0])  # a first session: the first phrase
         # and one note from the analysis: the reverse fly hit the top of its range on both sets

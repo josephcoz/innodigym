@@ -4,6 +4,7 @@ start_date: 2026-10-12  # week 1 starts here; "sets_from_week_2" kicks in 7 days
 max_kg: 50              # the runner refuses to set anything heavier; raise it deliberately
 step_kg: 2              # added next session once every set hits the top of the rep range
 rest_seconds: 90
+rest_between_exercises_seconds: 90  # after an exercise's last set, counted from the moment it ends
 keep_screen_on: true    # the Mac's display stays awake while `workout` runs
 # Last set of presses and curls runs in the machine's Eccentric mode. There the number set is the
 # force on the way down; the way up is half of it (measured 2026-10-10: 5 kg up, 10 kg down at

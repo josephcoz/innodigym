@@ -35,10 +35,12 @@ While `workout` runs it keeps the Mac's screen on (macOS's own `caffeinate`, whi
 program however it ends). `keep_screen_on: false` in `plans/program.yaml` turns that off.
 
 For each set the app sets the weight and waits. You press the handle button to load, it counts
-reps from the machine, and the set ends when you press the button again. The rest countdown is
-advisory: pressing the handle button starts the next set whenever you are ready. The page can
-change the weight (never while loaded), end a set, skip an exercise, skip the rest, correct the
-reps just logged and end the session.
+reps from the machine, and the set ends when you press the button again. A rest countdown
+follows every set, the last set of an exercise included: that one runs with the next exercise
+already on the page (`rest_between_exercises_seconds`), counted from the moment the set ended.
+The countdown is advisory: pressing the handle button starts the next set whenever you are
+ready. The page can change the weight (never while loaded), end a set, skip an exercise, skip
+the rest, correct the reps just logged and end the session.
 
 Unloading before the low end of the rep range does not end the set, since that is usually a
 slipped grip or a stray press. The set pauses with the count kept: press the handle button again

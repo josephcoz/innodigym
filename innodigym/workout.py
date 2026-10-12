@@ -417,7 +417,8 @@ class Session:
         self._unsaved: dict | None = None
         self._logged: list[dict] = []  # this exercise's sets, for the page
         self._summary: list[dict] = []  # "next time" lines per finished exercise
-        self._rest_end = 0.0
+        self._rest_end = 0.0  # set when a set ends, so the rest runs from then whatever comes next
+        self._rest_total = program["rest_seconds"]
         self._last_frame = None
         self._last_set_end: float | None = None  # this run only, so a resumed session starts without a gap
         self._mode_set: tuple[int | None, str] = (None, "standard")
@@ -463,6 +464,19 @@ class Session:
         self.note("reconnected")
         self.show("    Reconnected.", link=None)
         return self._last_frame
+
+    def _rest_for(self, seconds: int) -> None:
+        """Start the rest clock now, as a set ends. 0 means there is nothing to rest from."""
+        self._rest_end = asyncio.get_running_loop().time() + seconds
+        self._rest_total = seconds or self._rest_total
+
+    def _rest_after(self, last: bool, index: int) -> int:
+        """The rest a set earns: the usual one, or the one before the next exercise. None at the very end."""
+        if not last:
+            return self.program["rest_seconds"]
+        if index + 1 >= len(self.plan["exercises"]):
+            return 0
+        return self.program.get("rest_between_exercises_seconds", self.program["rest_seconds"])
 
     def _save(self) -> None:
         if self._unsaved:
@@ -540,7 +554,7 @@ class Session:
     async def _wait_for_load(self, lines: list[str], announce_rest: bool) -> tuple | None:
         """Wait for the handle button, counting down any rest. Returns a command, or None once loaded."""
         loop = asyncio.get_running_loop()
-        total = self.program["rest_seconds"]
+        total = self._rest_total
         remaining = math.ceil(self._rest_end - loop.time())
         resting = remaining > 0
         if resting:
@@ -595,8 +609,8 @@ class Session:
                 return None
             await asyncio.sleep(POLL_SECONDS)
 
-    async def _run_set(self, label: dict, kg: int, slow: bool, per_side: bool, target: tuple[int, int],
-                       rest: int) -> SetResult | None:
+    async def _run_set(self, label: dict, kg: int, slow: bool, per_side: bool,
+                       target: tuple[int, int]) -> SetResult | None:
         """Run one set. Returns how it went, or None to skip the exercise.
 
         kg is the working weight that gets logged; an eccentric set may send a scaled number.
@@ -605,7 +619,6 @@ class Session:
         If the machine goes mid-set and does not come back, the result carries the failure.
         """
         low, high = target
-        self._rest_end = asyncio.get_running_loop().time() + rest
         announce_rest = True
         unanswered = 0
         while True:
@@ -764,7 +777,7 @@ class Session:
         if self._already_done(exercise, done, sets):
             return
         weights = {name: await self._starting_weight(name, exercise) for name in names}
-        skipped, rest = False, 0
+        skipped = False
         for number in range(done + 1, sets + 1):
             last = number == sets
             worked = False
@@ -774,8 +787,8 @@ class Session:
                 label = {"text": f"Set {number}/{sets}" + (f" {part}" if part else ""),
                          "number": number, "of": sets, "part": part, "last": last, "movement": name,
                          "pictures": pictures_for(name), "poses": poses_for(name)}
-                result = await self._run_set(label, weights[name], slow, per_side, (low, high), rest)
-                rest = 0
+                result = await self._run_set(label, weights[name], slow, per_side, (low, high))
+                self._rest_for(0)  # the parts of a superset run back to back
                 if result is None:
                     skipped = True
                     break
@@ -811,7 +824,7 @@ class Session:
                           logged=list(self._logged))
             if skipped:
                 break
-            rest = self.program["rest_seconds"] if worked and not last else 0  # nothing to rest from
+            self._rest_for(self._rest_after(last, index) if worked else 0)  # nothing to rest from
         self._save()
         if skipped:
             self._remember_skip(exercise)
@@ -844,10 +857,10 @@ class Session:
                             "pictures": pictures_for(name), "previous": earlier})
         if self._already_done(exercise, sets_done_today(self.history, name, self.today), rounds):
             return
-        rest = 0
         for number in range(len(self._logged) + 1, rounds + 1):
             beat = earlier[number - 1] if number <= len(earlier) else None
-            done = await self._run_round(name, number, rounds, seconds, beat, rest)
+            done = await self._run_round(name, number, rounds, seconds, beat)
+            self._rest_for(0)
             self._save()
             if done is None:
                 self._remember_skip(exercise)
@@ -861,15 +874,14 @@ class Session:
             verdict = "" if beat is None else f"last time {beat}"
             self._logged.append({"set": number, "part": None, "reps": reps, "kg": None, "verdict": verdict})
             self.show(f"    Logged {reps} reps" + (f" ({verdict})." if verdict else "."), logged=list(self._logged))
-            rest = 0 if number == rounds else self.program["rest_seconds"]
+            self._rest_for(self._rest_after(number == rounds, index))
         self._save()
 
-    async def _run_round(self, name: str, number: int, rounds: int, seconds: int, beat: int | None,
-                         rest: int) -> tuple[int, dict] | None:
+    async def _run_round(self, name: str, number: int, rounds: int, seconds: int,
+                         beat: int | None) -> tuple[int, dict] | None:
         """One timed round. Returns the reps typed in afterwards and when it ran, or None to skip the exercise."""
         loop = asyncio.get_running_loop()
-        self._rest_end = loop.time() + rest
-        total = self.program["rest_seconds"]
+        total = self._rest_total
         label = f"Round {number}/{rounds}"
         self.show(None, reps=NO_REPS, timer=None, set={
             "text": label, "number": number, "of": rounds, "part": None, "last": number == rounds,
@@ -1010,7 +1022,7 @@ async def main(key: str | None, dry_run: bool, test_kg: int | None = None, termi
         log_path = ROOT / "logs" / "test.jsonl"
         for stale in (log_path, log_path.with_name("test-skipped.jsonl"), samples_path(log_path, today)):
             stale.unlink(missing_ok=True)
-        program = {**program, "rest_seconds": 10}
+        program = {**program, "rest_seconds": 10, "rest_between_exercises_seconds": 10}
         display.show(f"TEST RUN: every set at {test_kg} kg, nothing counts toward your real log.")
     try:
         key = key or await choose(program, read_history(log_path), today, console, display)
