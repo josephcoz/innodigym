@@ -118,6 +118,22 @@ class RestartingMachine(FakeMachine):
             self._reps = 0
 
 
+class FlakyMachine(FakeMachine):
+    """A machine that leaves the next `silent` requests unanswered, as a dropped link does."""
+
+    silent = 0
+    reconnects = 0
+
+    async def telemetry(self):
+        if self.silent:
+            self.silent -= 1
+            raise asyncio.TimeoutError("the machine stopped answering")
+        return await super().telemetry()
+
+    async def reconnect(self) -> None:
+        self.reconnects += 1
+
+
 class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         patcher = mock.patch.object(workout, "POLL_SECONDS", 0.005)
@@ -348,6 +364,56 @@ class SessionOnThePage(unittest.IsolatedAsyncioTestCase):
         rows = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual([(row["set"], row["reps"], row["mode"]) for row in rows], [(1, 24, "timed"), (2, 21, "timed")])
         self.assertTrue(all(row["started_at"] <= row["ended_at"] for row in rows))
+
+    async def lose_the_machine_at(self, reps, silent):
+        for name, value in (("RECONNECT_EVERY", 0.005), ("RECONNECT_SECONDS", 0.05)):
+            patcher = mock.patch.object(workout, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.machine = FlakyMachine(50)
+        run = asyncio.create_task(self.session().run())
+        await self.until(lambda s: s.get("phase") == "ready")
+        self.machine.press_button()
+        await self.until(lambda s: s["phase"] == "loaded" and s["reps"]["count"] >= reps)
+        self.machine.silent = silent
+        return run
+
+    def rows(self):
+        return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+
+    async def test_a_machine_that_comes_back_carries_the_set_on(self):
+        with mock.patch("builtins.print"):
+            run = await self.lose_the_machine_at(1, silent=2)
+            await self.until(lambda s: s.get("link") == "lost")
+            self.assertEqual((self.display.state["phase"], self.display.state["reps"]["count"]), ("loaded", 1))
+            await self.until(lambda s: s.get("link") is None and s["reps"]["count"] >= 3)
+            self.machine.press_button()
+            await self.until(lambda s: s["phase"] == "rest" and s["logged"])
+            run.cancel()
+            await asyncio.gather(run, return_exceptions=True)
+        self.assertEqual(self.machine.reconnects, 2)
+        self.assertEqual([(row["set"], row["reps"] >= 3, "interrupted" in row) for row in self.rows()], [(1, True, False)])
+        noted = self.log.with_name("errors.log").read_text()
+        self.assertIn("lost the machine", noted)
+        self.assertIn("Bent-over reverse fly, Set 1/2, phase loaded", noted)  # where it was when it happened
+        self.assertIn("reconnected", noted)
+
+    async def test_a_machine_that_stays_gone_keeps_a_set_that_reached_its_range(self):
+        with mock.patch("builtins.print"):
+            run = await self.lose_the_machine_at(2, silent=10_000)
+            await asyncio.wait({run}, timeout=3)
+        self.assertIsInstance(run.exception(), asyncio.TimeoutError)
+        self.assertIsNone(self.display.state["link"])
+        self.assertEqual([(row["set"], row["reps"], row["interrupted"]) for row in self.rows()], [(1, 2, True)])
+        self.assertEqual(len(workout.samples_path(self.log, TODAY).read_text().splitlines()), 1)
+
+    async def test_a_machine_that_stays_gone_short_of_the_range_leaves_the_set_to_do(self):
+        with mock.patch("builtins.print"):
+            run = await self.lose_the_machine_at(1, silent=10_000)
+            await asyncio.wait({run}, timeout=3)
+        self.assertIsInstance(run.exception(), asyncio.TimeoutError)
+        self.assertEqual(self.rows(), [])  # so the next run offers set 1 again
+        self.assertEqual(len(workout.samples_path(self.log, TODAY).read_text().splitlines()), 1)  # what was seen is kept
 
     async def test_weight_is_never_changed_while_loaded(self):
         with mock.patch("builtins.print"):

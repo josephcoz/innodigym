@@ -12,6 +12,7 @@ import math
 import os
 import pathlib
 import sys
+import traceback
 from dataclasses import dataclass
 
 import yaml
@@ -25,6 +26,9 @@ PICTURES = ROOT / "pictures"
 SOUNDS = ROOT / "sounds"
 LOG = ROOT / "logs" / "sessions.jsonl"
 POLL_SECONDS = 0.3
+# What a dropped Bluetooth link looks like from here. The machine is given this long to come back.
+LINK_ERRORS = (asyncio.TimeoutError, OSError, BleakError)
+RECONNECT_SECONDS, RECONNECT_EVERY = 30, 2
 
 
 class Quit(Exception):
@@ -126,6 +130,13 @@ def time_now() -> str:
 
 def clock_text(seconds: int) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def note_error(path: pathlib.Path, text: str) -> None:
+    """Keep a line about something that went wrong, for working out why afterwards."""
+    path.parent.mkdir(exist_ok=True)
+    with path.open("a") as out:
+        out.write(f"{time_now()} {text}\n")
 
 
 class PoseTracker:
@@ -321,6 +332,9 @@ class FakeMachine:
     async def __aexit__(self, *exc):
         pass
 
+    async def reconnect(self) -> None:
+        pass
+
     async def set_weight(self, kg: int, mode: str = "standard") -> None:
         if not 2 <= kg <= self.max_kg:
             raise ValueError(f"weight must be a whole number of kg from 2 to {self.max_kg}")
@@ -362,6 +376,7 @@ class SetResult:
     gap_seconds: int | None = None  # since the previous set ended: the rest actually taken
     rep_times: dict | None = None  # seconds after loading at which each rep was counted, left and right
     samples: list | None = None  # [seconds after loading, the machine's reply as hex] for every poll under load
+    failure: Exception | None = None  # the machine went mid-set and did not come back; the count stops there
 
     def timing(self) -> dict:
         """The fields above that go in the set's log row."""
@@ -384,16 +399,57 @@ class Session:
         self.history = read_history(log_path)
         self.skip_path = log_path.with_name(log_path.stem + "-skipped.jsonl")
         self.samples_path = samples_path(log_path, today)
+        self.errors_path = log_path.with_name("errors.log")
         self.force_kg = force_kg
         self._unsaved: dict | None = None
         self._logged: list[dict] = []  # this exercise's sets, for the page
         self._summary: list[dict] = []  # "next time" lines per finished exercise
         self._rest_end = 0.0
+        self._last_frame = None
         self._last_set_end: float | None = None  # this run only, so a resumed session starts without a gap
         self._mode_set: tuple[int | None, str] = (None, "standard")
 
     def show(self, text: str | None = None, **changes) -> None:
         self.display.show(text, **changes)
+
+    def note(self, text: str) -> None:
+        """Write a problem to the errors log, with where the session was and the machine's last reply."""
+        state = self.display.state
+        where = [(state.get("exercise") or {}).get("name"), (state.get("set") or {}).get("text"),
+                 f"phase {state.get('phase')}"]
+        if self._last_frame is not None:
+            where.append(f"last reply {self._last_frame.raw.hex()}")
+        note_error(self.errors_path, f"{text} | {', '.join(part for part in where if part)}")
+
+    async def _telemetry(self):
+        """One reading from the machine. If the link has dropped it is opened again first.
+
+        Nothing is sent while reconnecting but requests for a reading. The machine's rep totals
+        keep running without us, so a set carries on with the right count.
+        """
+        try:
+            self._last_frame = await self.machine.telemetry()
+            return self._last_frame
+        except LINK_ERRORS as exc:
+            self.note(f"lost the machine ({exc!r}); reconnecting")
+        self.show("    Lost the machine. Reconnecting…", link="lost")
+        loop = asyncio.get_running_loop()
+        give_up = loop.time() + RECONNECT_SECONDS
+        while True:
+            try:
+                await self.machine.reconnect()
+                self._last_frame = await self.machine.telemetry()
+                break
+            except LINK_ERRORS as exc:
+                if loop.time() >= give_up:
+                    self.note(f"could not reconnect in {RECONNECT_SECONDS} s ({exc!r})")
+                    self.show(None, link=None)
+                    raise
+            self.console.pending()  # q still quits
+            await asyncio.sleep(RECONNECT_EVERY)
+        self.note("reconnected")
+        self.show("    Reconnected.", link=None)
+        return self._last_frame
 
     def _save(self) -> None:
         if self._unsaved:
@@ -481,7 +537,7 @@ class Session:
         else:
             self.show("\n".join(lines), phase="ready", rest=None)
         while True:
-            if any((await self.machine.telemetry()).loaded):
+            if any((await self._telemetry()).loaded):
                 return None
             command = self._command(resting)
             if command and command[0] == "reps":
@@ -506,7 +562,7 @@ class Session:
             await asyncio.sleep(POLL_SECONDS)
 
     async def _wait_unloaded(self) -> None:
-        while any((await self.machine.telemetry()).loaded):
+        while any((await self._telemetry()).loaded):
             self._command()
             await asyncio.sleep(POLL_SECONDS)
 
@@ -518,7 +574,7 @@ class Session:
         self.show(f"    Paused at {count} rep{'' if count == 1 else 's'}, under {low}. Re-grip, then press the "
                   "handle button to carry on (e = end the set here, q = quit)", phase="paused")
         while True:
-            frame = await self.machine.telemetry()
+            frame = await self._telemetry()
             if any(frame.loaded):
                 return frame
             command = self._command()  # the weight stays as it is until the set is over
@@ -533,12 +589,14 @@ class Session:
         kg is the working weight that gets logged; an eccentric set may send a scaled number.
         The weight is set first, while unloaded, so pressing the handle button during the rest
         starts the set. Unloading short of the rep range pauses the set instead of ending it.
+        If the machine goes mid-set and does not come back, the result carries the failure.
         """
         low, high = target
         self._rest_end = asyncio.get_running_loop().time() + rest
         announce_rest = True
+        unanswered = 0
         while True:
-            if any((await self.machine.telemetry()).loaded):
+            if any((await self._telemetry()).loaded):
                 self.show("  The machine is loaded. Unload it with the handle button to continue.", phase="blocked")
                 await self._wait_unloaded()
             eccentric = self._eccentric_kg(kg) if slow else None
@@ -552,6 +610,12 @@ class Session:
                 continue
             except RuntimeError:
                 continue  # loaded between the check and the command; wait again
+            except LINK_ERRORS:
+                unanswered += 1
+                if unanswered >= 3:
+                    raise
+                await self._telemetry()  # opens the link again if it has dropped
+                continue
             lines = []
             if slow:
                 lines.append(f"  Last set, eccentric mode: {sent / 2:g} kg up, {sent} kg down. Lower over about 3 seconds."
@@ -577,7 +641,7 @@ class Session:
                 return None
             elif command[0] == "end":
                 return SetResult(kg, mode, ended_early=True)  # not doing this set
-        frame = await self.machine.telemetry()
+        frame = await self._telemetry()
         loop = asyncio.get_running_loop()
         loaded_at = stretch = loop.time()
         result = SetResult(kg, mode, started_at=time_now(), gap_seconds=self._gap(loaded_at),
@@ -589,44 +653,49 @@ class Session:
         pose = tracker.update(max(frame.position)) if tracker else None
         self.show("    Loaded. Press the handle button again when the set is done.",
                   phase="loaded", rest=None, reps={**NO_REPS, "pose": pose})
-        while True:
-            while any(frame.loaded):
-                self._command()  # q quits; anything else is ignored while under load
-                await asyncio.sleep(POLL_SECONDS)
-                frame = await self.machine.telemetry()
-                elapsed = round(loop.time() - loaded_at, 2)
-                result.samples.append([elapsed, frame.raw.hex()])
-                # Never backwards, so the count holds even if the machine's total were to restart.
-                counted = (max(left, carried[0] + frame.reps[0] - start[0]),
-                           max(right, carried[1] + frame.reps[1] - start[1]))
-                result.rep_times["left"] += [elapsed] * (counted[0] - left)
-                result.rep_times["right"] += [elapsed] * (counted[1] - right)
-                left, right = counted
-                now = tracker.update(max(frame.position), rep_counted=left + right > 0) if tracker else None
-                if (left, right) == shown and now == pose:
-                    continue
+        try:
+            while True:
+                while any(frame.loaded):
+                    self._command()  # q quits; anything else is ignored while under load
+                    await asyncio.sleep(POLL_SECONDS)
+                    frame = await self._telemetry()
+                    elapsed = round(loop.time() - loaded_at, 2)
+                    result.samples.append([elapsed, frame.raw.hex()])
+                    # Never backwards, so the count holds even if the machine's total were to restart.
+                    counted = (max(left, carried[0] + frame.reps[0] - start[0]),
+                               max(right, carried[1] + frame.reps[1] - start[1]))
+                    result.rep_times["left"] += [elapsed] * (counted[0] - left)
+                    result.rep_times["right"] += [elapsed] * (counted[1] - right)
+                    left, right = counted
+                    now = tracker.update(max(frame.position), rep_counted=left + right > 0) if tracker else None
+                    if (left, right) == shown and now == pose:
+                        continue
+                    count = counted_reps(left, right, per_side)
+                    text = None
+                    if (left, right) != shown:
+                        shown = (left, right)
+                        tally = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
+                        goal = "  ← top of the range, that's the set" if count >= high else ""
+                        text = f"    reps: {tally} of {reps_text(low, high)}{goal}"
+                    pose = now
+                    self.show(text, reps={"count": count, "left": left, "right": right, "top": count >= high, "pose": pose})
+                result.loaded_seconds += loop.time() - stretch
                 count = counted_reps(left, right, per_side)
-                text = None
-                if (left, right) != shown:
-                    shown = (left, right)
-                    tally = f"L {left}  R {right}" if per_side else str(counted_reps(left, right, False))
-                    goal = "  ← top of the range, that's the set" if count >= high else ""
-                    text = f"    reps: {tally} of {reps_text(low, high)}{goal}"
-                pose = now
-                self.show(text, reps={"count": count, "left": left, "right": right, "top": count >= high, "pose": pose})
-            result.loaded_seconds += loop.time() - stretch
-            count = counted_reps(left, right, per_side)
-            if count >= low:
-                break
-            result.pauses += 1
-            frame = await self._wait_for_regrip(count, low)
-            if frame is None:
-                result.ended_early = True
-                break
-            # Count on from where it was, whatever the machine's own total did across the unload.
-            carried, start, stretch = (left, right), frame.reps, loop.time()
-            result.samples.append([round(stretch - loaded_at, 2), frame.raw.hex()])
-            self.show("    Loaded again. Carry on.", phase="loaded")
+                if count >= low:
+                    break
+                result.pauses += 1
+                frame = await self._wait_for_regrip(count, low)
+                if frame is None:
+                    result.ended_early = True
+                    break
+                # Count on from where it was, whatever the machine's own total did across the unload.
+                carried, start, stretch = (left, right), frame.reps, loop.time()
+                result.samples.append([round(stretch - loaded_at, 2), frame.raw.hex()])
+                self.show("    Loaded again. Carry on.", phase="loaded")
+        except LINK_ERRORS as exc:
+            result.failure = exc
+            if any(frame.loaded):  # it went under load, not during a pause
+                result.loaded_seconds += loop.time() - stretch
         self._last_set_end = loop.time()
         result.left, result.right, result.travel = left, right, tracker.travel if tracker else 0
         result.ended_at, result.loaded_seconds = time_now(), round(result.loaded_seconds, 1)
@@ -701,6 +770,10 @@ class Session:
                 weights[name] = result.kg
                 reps = counted_reps(result.left, result.right, per_side)
                 worked = worked or reps > 0
+                if result.failure and reps < low:
+                    # Short of the range it is no finished set: it is offered again next run.
+                    self._save_samples(name, number, result)
+                    raise result.failure
                 self._unsaved = {
                     "date": self.today.isoformat(), "key": self.key,
                     "session": self.plan["name"], "exercise": name,
@@ -712,6 +785,10 @@ class Session:
                 self._save_samples(name, number, result)
                 if result.ended_early:
                     self._unsaved["ended_early"] = True
+                if result.failure:
+                    self._unsaved["interrupted"] = True  # the count is what the machine had shown by then
+                    self._save()
+                    raise result.failure
                 verdict = early_text(reps) if result.ended_early else verdict_for(reps, low, high)
                 self._logged.append({"set": number, "part": part, "reps": reps, "kg": weights[name],
                                      "ended_early": result.ended_early, "verdict": verdict})
@@ -937,7 +1014,9 @@ async def main(key: str | None, dry_run: bool, test_kg: int | None = None, termi
             display.show("Looking for the machine…", phase="connecting")
             machine = Machine(await find(program["device"], 8.0), max_kg=program["max_kg"])
         async with machine:
-            await Session(machine, console, display, key, plan, program, today, log_path, test_kg).run()
+            session = Session(machine, console, display, key, plan, program, today, log_path, test_kg)
+            machine.on_event = session.note  # every request the machine leaves unanswered goes in the errors log
+            await session.run()
     except Quit:
         display.show("\nStopped. Sets finished so far are saved. "
                      "If the machine is still loaded, unload it with the handle button.",
@@ -952,10 +1031,18 @@ async def main(key: str | None, dry_run: bool, test_kg: int | None = None, termi
         display.show("Could not find the machine. Check it is on and in range, and that VT Fit is closed.",
                      phase="error", message="Could not find the machine. Check it is on and in range, "
                                             "and that VT Fit is closed on the Mac and your phone.")
-    except (asyncio.TimeoutError, OSError, BleakError) as exc:
+    except LINK_ERRORS as exc:
+        note_error(log_path.with_name("errors.log"), f"gave up on the machine: {exc!r}")
         display.show(f"Lost the connection to the machine ({exc or type(exc).__name__}). Sets finished so far are saved.",
                      phase="error", message="Lost the connection to the machine. Sets finished so far are "
                                             "saved. Run workout again to pick up where you left off.")
+    except Exception:
+        # Anything unforeseen: say so on the page rather than leave it hanging, and keep the details.
+        note_error(log_path.with_name("errors.log"), "unexpected error\n" + traceback.format_exc())
+        traceback.print_exc()
+        display.show(None, phase="error", message="The workout program hit an error and stopped. Sets finished "
+                                                  "so far are saved. Run workout again to pick up where you "
+                                                  "left off. The details are in logs/errors.log.")
     finally:
         if web:
             await web.stop()

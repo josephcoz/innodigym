@@ -327,7 +327,8 @@ function renderFooter() {
     timed: "Go. As many good reps as you can.",
     done: "Session complete.",
   }[phase] || state.message || "";
-  $("status").textContent = text;
+  // The count stays up while the link is reopened: the machine goes on counting without us.
+  $("status").textContent = state.link && !FINAL.has(phase) ? "Lost the machine. Reconnecting…" : text;
   $("dots").hidden = phase !== "starting" && phase !== "connecting"; // still waiting: animated dots
   $("dot").className = `dot${phase === "loaded" || phase === "timed" ? " on" : ""}`;
   const active = ["ready", "rest", "loaded", "blocked", "paused"].includes(phase) && !timed;

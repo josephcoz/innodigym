@@ -73,6 +73,14 @@ With no argument it starts the lift scheduled for today; on a ruck or rest day i
 day's note and offers a lift missed earlier in the week. Settings (weight ceiling, rest time,
 start date, port) are in `plans/program.yaml`.
 
+If the machine leaves a request unanswered the app asks again, and after five in a row it reopens
+the Bluetooth link, trying for up to 30 seconds. The page says "Lost the machine. Reconnecting…"
+and keeps the count up; the machine goes on counting reps by itself, so the set carries on with
+the right number. If it does not come back, a set that had reached the low end of its rep range
+is logged with the reps counted so far and marked `interrupted`, and a shorter one is left to do
+again. Every unanswered request, reconnect and error goes to `logs/errors.log` with the exercise,
+the set and the machine's last reply.
+
 ## Commands
 
 ```

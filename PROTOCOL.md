@@ -94,6 +94,10 @@ decoded from real sets later, without having to collect the data again.
   the same Mac both receive the notifications.
 - PacketLogger (installed in /Applications) captured no packets on macOS 26.7 even as root.
 - Subscribing to `FFF1` and sending nothing for 20 s produced no notifications.
+- **A telemetry request can go unanswered** (observed 2026-10-12, twice in about 40 minutes of
+  polling, both times as a set was ending; the Mac's Bluetooth log shows the request written and
+  the link still up). Whether unloading while the cable is still moving causes it is unknown.
+  The client asks again up to five times, then reopens the link; `logs/errors.log` records each.
 
 ## Never send
 
