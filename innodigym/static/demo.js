@@ -42,30 +42,45 @@ function poundsText(exercise, kg) {
   return `${pounds(kg)} lb`;
 }
 
-// One card per exercise, both photos stacked so swapping them never flashes.
+// One card per exercise, both photos stacked so swapping them never flashes. The long-bar
+// exercises are one group and everything held by a handle the other, each under its own label.
 function buildGallery() {
   const exercises = (state.demo && state.demo.exercises) || [];
   if (built || !exercises.length) return;
   built = true;
-  $("gallery").replaceChildren(...exercises.map((exercise, index) => {
-    const card = element("button", undefined, "card");
-    card.type = "button";
-    const photos = element("div", undefined, "card-photos");
-    exercise.pictures.forEach((file, frame) => {
-      const photo = element("img");
-      photo.src = `/pictures/${file}`;
-      photo.alt = "";
-      photo.dataset.frame = frame;
-      photos.append(photo);
-    });
-    // Short enough for the card: "Long bar · 22 lb a side", "Two handles · 11 lb each", "One handle · 11 lb".
-    const each = { "Long bar": " a side", "Two handles": " each" }[exercise.equipment] || "";
-    card.append(photos, element("div", exercise.name, "card-name"),
-      element("div", `${exercise.equipment} · ${pounds(exercise.kg)} lb${each}`, "card-meta"));
-    card.addEventListener("click", () => send("pick", index));
-    return card;
+  const groups = new Map();
+  exercises.forEach((exercise, index) => {
+    const name = exercise.equipment === "Long bar" ? "Long bar" : "Handles";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(card(exercise, index, name === "Long bar"));
+  });
+  $("gallery").replaceChildren(...[...groups].flatMap(([name, cards]) => {
+    const grid = element("div", undefined, "cards");
+    grid.append(...cards);
+    return [element("div", name, "label"), grid];
   }));
   showCards();
+}
+
+function card(exercise, index, bar) {
+  const card = element("button", undefined, "card");
+  card.type = "button";
+  const photos = element("div", undefined, "card-photos");
+  exercise.pictures.forEach((file, frame) => {
+    const photo = element("img");
+    photo.src = `/pictures/${file}`;
+    photo.alt = "";
+    photo.dataset.frame = frame;
+    photos.append(photo);
+  });
+  // Short enough for the card: "22 lb a side" under Long bar; "Two handles · 11 lb each", "One handle · 11 lb".
+  const weight = `${pounds(exercise.kg)} lb${{ "Long bar": " a side", "Two handles": " each" }[exercise.equipment] || ""}`;
+  const caption = element("div", undefined, "card-caption");
+  caption.append(element("div", exercise.name, "card-name"),
+    element("div", bar ? weight : `${exercise.equipment} · ${weight}`, "card-meta"));
+  card.append(photos, caption);
+  card.addEventListener("click", () => send("pick", index));
+  return card;
 }
 
 // The cards swap photos one after another rather than all at once.

@@ -214,5 +214,109 @@
       "air-bike-0.jpg",
       "air-bike-1.jpg"
     ]
+  },
+  "Deadlift (bar)": {
+    "source_name": "Barbell Deadlift",
+    "equipment": "barbell",
+    "images": [
+      "barbell-deadlift-0.jpg",
+      "barbell-deadlift-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
+  },
+  "Bent-over row (bar)": {
+    "source_name": "Bent Over Barbell Row",
+    "equipment": "barbell",
+    "images": [
+      "bent-over-barbell-row-0.jpg",
+      "bent-over-barbell-row-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
+  },
+  "Shrugs (bar)": {
+    "source_name": "Cable Shrugs",
+    "equipment": "cable",
+    "images": [
+      "cable-shrugs-0.jpg",
+      "cable-shrugs-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
+  },
+  "Calf raises (bar)": {
+    "source_name": "Standing Barbell Calf Raise",
+    "equipment": "barbell",
+    "images": [
+      "standing-barbell-calf-raise-0.jpg",
+      "standing-barbell-calf-raise-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
+  },
+  "Standing overhead press (bar)": {
+    "source_name": "Standing Military Press",
+    "equipment": "barbell",
+    "images": [
+      "standing-military-press-0.jpg",
+      "standing-military-press-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
+  },
+  "Upright row (bar)": {
+    "source_name": "Upright Cable Row",
+    "equipment": "cable",
+    "images": [
+      "upright-cable-row-0.jpg",
+      "upright-cable-row-1.jpg"
+    ],
+    "cable": {
+      "short": 1,
+      "long": 0,
+      "start": "short"
+    }
+  },
+  "Hammer curls": {
+    "source_name": "Hammer Curls",
+    "equipment": "dumbbell",
+    "images": [
+      "hammer-curls-0.jpg",
+      "hammer-curls-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
+  },
+  "Front raise (one handle)": {
+    "source_name": "Front Cable Raise",
+    "equipment": "cable",
+    "images": [
+      "front-cable-raise-0.jpg",
+      "front-cable-raise-1.jpg"
+    ],
+    "cable": {
+      "short": 0,
+      "long": 1,
+      "start": "short"
+    }
   }
 }

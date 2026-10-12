@@ -16,7 +16,7 @@ class Catalog(unittest.TestCase):
     plan = catalog()
 
     def test_every_exercise_has_its_two_photos_and_a_cable_to_follow(self):
-        self.assertEqual(len(self.plan["exercises"]), 14)
+        self.assertEqual(len(self.plan["exercises"]), 22)
         for entry in self.plan["exercises"]:
             with self.subTest(entry["name"]):
                 self.assertEqual(len(entry["pictures"]), 2)
@@ -29,6 +29,17 @@ class Catalog(unittest.TestCase):
         for field in ("movement", "name"):
             values = [entry[field] for entry in self.plan["exercises"]]
             self.assertEqual(len(values), len(set(values)), field)
+
+    def test_nothing_pulls_sideways_or_down(self):
+        # The machine is not fastened down and its cables come from the floor: the plans' rule, here too.
+        banned = ("seated row", "pulldown", "pushdown", "face pull", "reverse crunch", "cable crunch")
+        for entry in self.plan["exercises"]:
+            for text in (entry["name"], entry["movement"]):
+                self.assertFalse(any(word in text.lower() for word in banned), text)
+
+    def test_the_long_bar_exercises_come_first_as_one_group(self):
+        bar = [entry["equipment"] == "Long bar" for entry in self.plan["exercises"]]
+        self.assertEqual(bar, sorted(bar, reverse=True))
 
     def test_every_weight_is_light(self):
         self.assertLessEqual(self.plan["max_kg"], 20)
@@ -89,6 +100,9 @@ class DemoOnThePage(unittest.IsolatedAsyncioTestCase):
         self.run_task.cancel()
         await asyncio.gather(self.run_task, return_exceptions=True)
 
+    def pick(self, name):
+        self.console.feed(f"pick {[entry['name'] for entry in self.plan['exercises']].index(name)}")
+
     async def until(self, check, seconds=3.0):
         for _ in range(int(seconds / 0.005)):
             if self.run_task.done():
@@ -99,7 +113,7 @@ class DemoOnThePage(unittest.IsolatedAsyncioTestCase):
         self.fail(f"timed out in phase {self.display.state.get('phase')}")
 
     async def test_pick_lift_count_and_back(self):
-        self.console.feed("pick 0")
+        self.pick("Flat bench press")
         await self.until(lambda s: s["phase"] == "demo_ready")
         state = self.display.state
         self.assertEqual((state["exercise"]["name"], state["exercise"]["kg"]), ("Flat bench press", 10))
@@ -124,13 +138,13 @@ class DemoOnThePage(unittest.IsolatedAsyncioTestCase):
 
         self.console.feed("back")
         await self.until(lambda s: s["phase"] == "gallery")
-        self.console.feed("pick 11")
+        self.pick("Lateral raise")
         await self.until(lambda s: s["phase"] == "demo_ready")
         self.assertEqual((self.display.state["exercise"]["name"], self.sent[-1]), ("Lateral raise", (3, "standard")))
         self.assertEqual(sorted(path.name for path in pathlib.Path(self.folder.name).iterdir()), [])  # nothing is logged
 
     async def test_the_weight_moves_a_little_and_goes_back_to_light_next_time(self):
-        self.console.feed("pick 4")
+        self.pick("Bar curl")
         await self.until(lambda s: s["phase"] == "demo_ready")
         for line, kg in (("kg 6", 6), ("kg 99", self.plan["max_kg"]), ("kg 1", 2)):
             self.console.feed(line)
@@ -138,12 +152,12 @@ class DemoOnThePage(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.sent[-1], (kg, "standard"))
         self.console.feed("back")
         await self.until(lambda s: s["phase"] == "gallery")
-        self.console.feed("pick 4")
+        self.pick("Bar curl")
         await self.until(lambda s: s["phase"] == "demo_ready")
         self.assertEqual(self.display.state["exercise"]["kg"], 5)
 
     async def test_nothing_changes_while_the_machine_is_loaded(self):
-        self.console.feed("pick 0")
+        self.pick("Flat bench press")
         await self.until(lambda s: s["phase"] == "demo_ready")
         self.machine.press_button()
         await self.until(lambda s: s["phase"] == "demo_loaded")
@@ -158,7 +172,7 @@ class DemoOnThePage(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_exercise_picked_with_the_machine_loaded_waits_for_it_to_be_unloaded(self):
         self.machine.press_button()
-        self.console.feed("pick 2")
+        self.pick("Squat")
         await self.until(lambda s: s["phase"] == "demo_blocked")
         await asyncio.sleep(0.05)
         self.assertEqual(self.sent, [])

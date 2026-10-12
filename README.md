@@ -89,16 +89,21 @@ the set and the machine's last reply.
 
 ## Demo
 
-`./workout demo` opens a page for someone trying the machine for the first time: the 14 machine
-movements from the plans, each with its two photos alternating. Clicking one sets the machine to
+`./workout demo` opens a page for someone trying the machine for the first time: 22 exercises,
+the long-bar ones as one group and the handle ones as another, each with its two photos
+alternating. Fourteen are the machine movements from the plans. The other eight (deadlift,
+bent-over row, overhead press, upright row, shrug, calf raise, hammer curl, front raise) are in
+no lift yet; shrugs and calf raises move the cable so little that the machine may not count
+them. Clicking an exercise sets the machine to
 a light weight for it and shows a rep count, nothing else: no targets, no rest, no log. The count
 runs from the moment the handle button loads the machine until it is pressed again, stays up
 afterwards, and starts from 0 on the next go. As in a workout, only the person turns the weight
 on, and the weight, the exercise and "All exercises" cannot be changed while it is on.
 
 `plans/demo.yaml` lists the exercises and their starting weights (per cable): 10 kg on the long
-bar for the big lifts, which is an empty barbell's 44 lb in all; 5 kg for bar curls and for
-handles; 3 kg for raises and flys. − / + on the page moves 1 kg at a time up to `max_kg` (20),
+bar for the big lifts, which is an empty barbell's 44 lb in all; 5 kg for curls, the overhead
+press, the upright row and handles; 3 kg for raises and flys. Deleting an exercise's line takes
+it off the page. − / + on the page moves 1 kg at a time up to `max_kg` (20),
 and the weight goes back to the starting one each time an exercise is picked.
 `./workout demo --dry-run` runs it without the machine.
 
@@ -141,7 +146,7 @@ Exercises in the plans follow three rules; `tests/test_workout.py` guards the fi
 
 ## Pictures
 
-`pictures/` holds a start and a finish photo for every movement in the plans, and
+`pictures/` holds a start and a finish photo for every movement in the plans and the demo, and
 `pictures/index.json` maps each movement name to its two files. For machine movements it also
 says which photo shows the cable short, which long, and where the exercise starts (`cable`). They come from
 [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, Unlicense).
