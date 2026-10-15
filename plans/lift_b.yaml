@@ -1,15 +1,17 @@
 # Lift B: Back & Arms (Wednesday). Source: ~/Downloads/workout-plan.md
 # Starting weights are estimates, about 20% under the old VT Fit plan where it had the same or a
 # similar movement (rows and curls 12 kg, reverse fly 7 kg, squat 42 kg).
+# 2026-10-14: the bent-over row replaced the chest-supported row (the bench doesn't incline high
+# enough for full range), and the reverse fly became one arm at a time.
 # What works on this machine: you are on the platform and the cable pulls roughly upward. It is
 # not fastened down, so nothing may pull sideways against it (no seated row), and the cables come
 # from floor level, so nothing pulls down from above (no pulldowns or face pulls).
 name: "Lift B: Back & Arms"
 day: wed
 exercises:
-  - {name: Chest-supported row (incline bench), sets: 3, reps: [8, 12], weight_kg: 10, note: "Lie face-down on the incline bench, row both handles up"}
+  - {name: Bent-over row (bar), sets: 3, reps: [8, 12], weight_kg: 10, note: "Stand on the platform, hinge to about 45° with a flat back, pull the bar (or both handles) to your belly button"}
   - {name: Single-arm bent-over row (knee on bench), sets: 3, reps: [10, 10], per_side: true, weight_kg: 10, note: "Pull the elbow back toward the hip to work the lats"}
-  - {name: Bent-over reverse fly, sets: 3, reps: [12, 15], weight_kg: 6, note: "Rear shoulders and posture"}
+  - {name: Bent-over reverse fly, sets: 3, reps: [12, 15], per_side: true, weight_kg: 6, note: "One arm at a time: left cable for the left arm, right cable for the right. Rear shoulders and posture"}
   - {name: Bar curls, sets: 3, reps: [10, 12], eccentric_last_set: true, weight_kg: 10}
   - {name: Single-arm curls, sets: 2, reps: [12, 12], eccentric_last_set: true, weight_kg: 9}
   - {name: Squats (bar), sets: 3, reps: [10, 10], weight_kg: 34}
