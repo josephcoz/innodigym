@@ -276,6 +276,8 @@ def main() -> None:
     p_review.add_argument("--log", type=pathlib.Path, help="a log file other than logs/sessions.jsonl")
     p_review.add_argument("--json", action="store_true", help="print the facts the notes are worked out from")
 
+    sub.add_parser("coach-sync", help="send the whole workout log to the Coach log Google Sheet")
+
     args = parser.parse_args()
     if args.command == "scan":
         asyncio.run(scan(args.scan_seconds, args.all))
@@ -308,6 +310,10 @@ def main() -> None:
                 print(f"{number}. {note['headline']}. {note['detail']}")
             if not notes:
                 print("No sets were done, so there is nothing to say.")
+    elif args.command == "coach-sync":
+        from . import coach_feed
+
+        print(f"The Coach log sheet wrote {coach_feed.sync()} sets.")
     elif args.command == "set-weight":
         asyncio.run(set_weight(args.target, args.scan_seconds, args.kg, args.mode, args.max_kg))
     elif args.command == "unload":

@@ -1081,3 +1081,17 @@ async def main(key: str | None, dry_run: bool, test_kg: int | None = None, termi
             await web.stop()
         if awake:
             awake.terminate()
+        if log_path == LOG and read_history(log_path):
+            await send_to_coach(log_path)
+
+
+async def send_to_coach(log_path: pathlib.Path) -> None:
+    """Copy the log to the Coach log sheet. A failure only goes in the errors log: the next run resends."""
+    from . import coach_feed
+
+    try:
+        written = await asyncio.to_thread(coach_feed.sync, log_path)
+        print(f"Sent {written} sets to the Coach log sheet.")
+    except Exception as exc:  # no network, no url yet, the sheet refused: never spoil the end of a workout
+        note_error(log_path.with_name("errors.log"), f"could not send to the Coach log sheet: {exc!r}")
+        print(f"Could not send to the Coach log sheet ({exc}). It is retried after the next workout.")

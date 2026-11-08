@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nightly resend of the workout log to the Coach log sheet. Install: tools/install-coach-sync.sh -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.josephcoz.innodigym.coach-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>REPO/.venv/bin/python</string><string>-m</string><string>innodigym.cli</string><string>coach-sync</string>
+  </array>
+  <key>WorkingDirectory</key><string>REPO</string>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>5</integer></dict>
+  <key>StandardOutPath</key><string>REPO/logs/coach-sync.log</string>
+  <key>StandardErrorPath</key><string>REPO/logs/coach-sync.log</string>
+</dict>
+</plist>
