@@ -157,12 +157,15 @@ works offline.
 
 ## Sounds
 
-`sounds/` holds a short clip for 27 of the 34 phrases in `plans/praise.yaml`, and each phrase's
+`sounds/` holds a short clip for 13 of the 34 phrases in `plans/praise.yaml`, and each phrase's
 `audio` entry says what its clip is. The page plays the stored file when the speaker button is
 pressed; nothing is spoken on its own, and no speech model runs during a workout. Joe listened
 to every candidate on 2026-10-11 and chose these. A phrase with no clip he approved has no
 button: Māori, Irish, Hawaiian, Tongan and Scottish Gaelic had nothing usable, and the Welsh
-and Amharic clips were turned down.
+and Amharic clips were turned down. Fourteen more (Japanese, Hindi, Korean, Dutch, Mandarin,
+Turkish, Hebrew, Thai, Polish, Swedish, Arabic, Greek, Indonesian and Hungarian) were approved
+as Mac voices. Apple licenses those voices for personal use, so their clips are not in this
+repo and those phrases have no button here.
 
 Four are recordings of native speakers from Wikimedia Commons, trimmed, levelled and converted
 to mp3:
@@ -174,18 +177,14 @@ to mp3:
 | Italian, "Grande!" | LangPao | CC BY-SA 4.0 | [LL-Q652 (ita)-LangPao-grande.wav](https://commons.wikimedia.org/wiki/File:LL-Q652_(ita)-LangPao-grande.wav) |
 | Finnish, "Hyvä!" | Seqv | CC0 | [LL-Q1412 (fin)-Seqv-hyvä.wav](https://commons.wikimedia.org/wiki/File:LL-Q1412_(fin)-Seqv-hyv%C3%A4.wav) |
 
-The other 23 are computer voices, marked "Computer voice" on the page:
-
-- **Mac voices** (`say`), for personal use under Apple's licence: Japanese (Kyoko), Hindi
-  (Lekha), Korean (Yuna), Dutch (Xander), Mandarin (Tingting), Turkish (Yelda), Hebrew (Carmit),
-  Thai (Kanya), Polish (Zosia), Swedish (Alva), Arabic (Majed), Greek (Melina), Indonesian
-  (Damayanti), Hungarian (Tünde). The Arabic voice speaks standard Arabic, not Egyptian.
-- **Meta's open MMS model** (`facebook/mms-tts-…`, CC BY-NC 4.0, non-commercial): Swahili,
-  Russian, Spanish, Persian, Samoan, Yoruba, Portuguese, Tagalog, Icelandic.
+The other nine are computer voices, marked "Computer voice" on the page, made with Meta's open
+MMS model (`facebook/mms-tts-…`, CC BY-NC 4.0, non-commercial): Swahili, Russian, Spanish,
+Persian, Samoan, Yoruba, Portuguese, Tagalog, Icelandic.
 
 `tools/praise_audio.py` makes the computer-voice clips, for auditioning a new phrase or remaking
 one. It writes to a folder you name, never straight into `sounds/`, because a remade clip is a
-new clip and needs a listen first. `workout` never runs it.
+new clip and needs a listen first. `workout` never runs it. It can also make a clip with a Mac
+voice (`say`) for your own use; keep those out of the repo.
 
-The licences cover private use. Passing the repo on to anyone else would mean dropping the
-non-commercial clips or checking their terms, and keeping the credits above.
+The clips are shared under the licences named above. The MMS clips are non-commercial, and the
+CC BY-SA recordings need their credit kept, so anyone reusing them keeps the credits above.

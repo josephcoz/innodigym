@@ -10,7 +10,8 @@ one that is already approved:
 What makes a clip is its `audio.source` in the phrase list:
 
     macOS say              the Mac voice named in `by`, which must be installed
-                           (System Settings → Accessibility → Spoken Content → System voice)
+                           (System Settings → Accessibility → Spoken Content → System voice).
+                           Apple licenses these for personal use: keep such clips out of the repo.
     facebook/mms-tts-xxx   Meta's open MMS model for that language. It needs torch, transformers
                            and scipy, which the app does not, so run this from a separate
                            environment that has them and pyyaml.

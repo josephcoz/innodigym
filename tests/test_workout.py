@@ -186,7 +186,7 @@ class Praise(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in SOUNDS.iterdir()), sorted(audio["file"] for audio in spoken))
 
     def test_the_clip_check_refuses_what_is_not_an_mp3(self):
-        whole = (SOUNDS / "ja.mp3").read_bytes()
+        whole = (SOUNDS / "fr.mp3").read_bytes()
         for broken in (b"", b"RIFF" + bytes(400), whole[:-7]):
             with self.assertRaises(ValueError):
                 mp3_seconds(broken)

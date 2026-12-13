@@ -10,65 +10,52 @@
 #   audio     optional: the clip in sounds/ behind the speaker button. kind is human (a recording
 #             of a native speaker, by) or voice (a computer voice, by, made by tools/praise_audio.py
 #             from source). No audio, no button. Joe listened to every clip on 2026-10-11 and chose these.
+#             The Mac-voice clips he chose are not kept here (Apple licenses those voices for personal use).
 # Checked against dictionaries and language-teaching sources on 2026-10-10. The spellings of how to
 # say each one follow published pronunciations; none was checked by ear.
 phrases:
-  - {text: "お疲れ様でした", say: "oh-tsoo-kah-reh-sah-mah desh-tah", language: Japanese, lang: ja, meaning: "You've worked hard", note: "said after practice",
-     audio: {file: ja.mp3, kind: voice, by: Kyoko, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "お疲れ様でした", say: "oh-tsoo-kah-reh-sah-mah desh-tah", language: Japanese, lang: ja, meaning: "You've worked hard", note: "said after practice"}
   - {text: "Chapeau !", say: "sha-POH", language: French, lang: fr, meaning: "Hats off", note: "cyclists say it after a big ride",
      audio: {file: fr.mp3, kind: human, by: Poslovitch, source: "https://commons.wikimedia.org/wiki/File:LL-Q150_(fra)-Poslovitch-chapeau.wav", licence: CC0}}
   - {text: "Kazi nzuri!", say: "KAH-zee n-ZOO-ree", language: Swahili, lang: sw, meaning: "Good work",
      audio: {file: sw.mp3, kind: voice, by: MMS, source: facebook/mms-tts-swh, licence: CC BY-NC 4.0}}
-  - {text: "शाबाश", say: "shah-BAHSH", language: Hindi, lang: hi, meaning: "Well done",
-     audio: {file: hi.mp3, kind: voice, by: Lekha, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "शाबाश", say: "shah-BAHSH", language: Hindi, lang: hi, meaning: "Well done"}
   - {text: "Ka pai!", say: "kah pie", language: Māori, lang: mi, meaning: "Well done"}
   - {text: "Молодец!", say: "muh-lah-DYETS", language: Russian, lang: ru, meaning: "Well done",
      audio: {file: ru.mp3, kind: voice, by: MMS, source: facebook/mms-tts-rus, licence: CC BY-NC 4.0}}
   - {text: "¡Buen trabajo!", say: "bwen trah-BAH-hoh", language: Spanish, lang: es, meaning: "Good work",
      audio: {file: es.mp3, kind: voice, by: MMS, source: facebook/mms-tts-spa, licence: CC BY-NC 4.0}}
-  - {text: "수고했어요", say: "soo-go-heh-ssuh-yo", language: Korean, lang: ko, meaning: "You worked hard",
-     audio: {file: ko.mp3, kind: voice, by: Yuna, source: macOS say, licence: "Apple system voice, personal use"}}
-  - {text: "Lekker bezig!", say: "LEK-ker BAY-zukh", language: Dutch, lang: nl, meaning: "Well done, keep it up", note: "word for word, nicely busy",
-     audio: {file: nl.mp3, kind: voice, by: Xander, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "수고했어요", say: "soo-go-heh-ssuh-yo", language: Korean, lang: ko, meaning: "You worked hard"}
+  - {text: "Lekker bezig!", say: "LEK-ker BAY-zukh", language: Dutch, lang: nl, meaning: "Well done, keep it up", note: "word for word, nicely busy"}
   - {text: "خسته نباشید", say: "khas-TEH NAH-bah-sheed", language: Persian, lang: fa, meaning: "May you not be tired", note: "said after hard work",
      audio: {file: fa.mp3, kind: voice, by: MMS, source: facebook/mms-tts-fas, licence: CC BY-NC 4.0}}
   - {text: "Mālō lava!", say: "MAH-loh LAH-vah", language: Samoan, lang: sm, meaning: "Well done",
      audio: {file: sm.mp3, kind: voice, by: MMS, source: facebook/mms-tts-smo, licence: CC BY-NC 4.0}}
   - {text: "Stark!", say: "shtark", language: German, lang: de, meaning: "Strong!",
      audio: {file: de.mp3, kind: human, by: Jeuwre, source: "https://commons.wikimedia.org/wiki/File:De-stark2.ogg", licence: CC BY-SA 4.0}}
-  - {text: "干得好", say: "gahn duh how", language: Mandarin, lang: zh-Hans, meaning: "Well done",
-     audio: {file: zh-Hans.mp3, kind: voice, by: Tingting, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "干得好", say: "gahn duh how", language: Mandarin, lang: zh-Hans, meaning: "Well done"}
   - {text: "Maith thú!", say: "mah hoo", language: Irish, lang: ga, meaning: "Good on you"}
-  - {text: "Helal olsun!", say: "heh-LAHL ol-SOON", language: Turkish, lang: tr, meaning: "Well deserved",
-     audio: {file: tr.mp3, kind: voice, by: Yelda, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "Helal olsun!", say: "heh-LAHL ol-SOON", language: Turkish, lang: tr, meaning: "Well deserved"}
   - {text: "Ẹ kú iṣẹ́", say: "eh koo ee-sheh", language: Yoruba, lang: yo, meaning: "Well done at your work", note: "a greeting for someone hard at it",
      audio: {file: yo.mp3, kind: voice, by: MMS, source: facebook/mms-tts-yor, licence: CC BY-NC 4.0}}
   - {text: "Mandou bem!", say: "mahn-DOH bayn", language: "Portuguese (Brazil)", lang: pt-BR, meaning: "You nailed it",
      audio: {file: pt-BR.mp3, kind: voice, by: MMS, source: facebook/mms-tts-por, licence: CC BY-NC 4.0}}
-  - {text: "כל הכבוד", say: "kol hah-kah-VOHD", language: Hebrew, lang: he, meaning: "All the honor",
-     audio: {file: he.mp3, kind: voice, by: Carmit, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "כל הכבוד", say: "kol hah-kah-VOHD", language: Hebrew, lang: he, meaning: "All the honor"}
   - {text: "Maikaʻi loa!", say: "my-KAH-ee LOH-ah", language: Hawaiian, lang: haw, meaning: "Very good"}
   - {text: "Grande!", say: "GRAHN-deh", language: Italian, lang: it, meaning: "Great!",
      audio: {file: it.mp3, kind: human, by: LangPao, source: "https://commons.wikimedia.org/wiki/File:LL-Q652_(ita)-LangPao-grande.wav", licence: CC BY-SA 4.0}}
-  - {text: "เก่งมาก", say: "geng mahk", language: Thai, lang: th, meaning: "Very skilled!",
-     audio: {file: th.mp3, kind: voice, by: Kanya, source: macOS say, licence: "Apple system voice, personal use"}}
-  - {text: "Dobra robota!", say: "DOH-brah roh-BOH-tah", language: Polish, lang: pl, meaning: "Good job",
-     audio: {file: pl.mp3, kind: voice, by: Zosia, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "เก่งมาก", say: "geng mahk", language: Thai, lang: th, meaning: "Very skilled!"}
+  - {text: "Dobra robota!", say: "DOH-brah roh-BOH-tah", language: Polish, lang: pl, meaning: "Good job"}
   - {text: "Mālō e ngāue lahi!", say: "MAH-loh eh NGAH-oo-eh LAH-hee", language: Tongan, lang: to, meaning: "Thank you for the great work"}
   - {text: "Ang galing mo!", say: "ahng gah-LING moh", language: Tagalog, lang: tl, meaning: "You're so good!",
      audio: {file: tl.mp3, kind: voice, by: MMS, source: facebook/mms-tts-tgl, licence: CC BY-NC 4.0}}
-  - {text: "Bra jobbat!", say: "brah YOB-baht", language: Swedish, lang: sv, meaning: "Good job",
-     audio: {file: sv.mp3, kind: voice, by: Alva, source: macOS say, licence: "Apple system voice, personal use"}}
-  - {text: "عاش يا وحش", say: "aash yah wahsh", language: "Arabic (Egypt)", lang: ar-EG, meaning: "Well done, beast!", note: "Egyptian slang between men",
-     audio: {file: ar-EG.mp3, kind: voice, by: Majed, source: macOS say, licence: "Apple system voice, personal use"}}
-  - {text: "Μπράβο!", say: "BRAH-voh", language: Greek, lang: el, meaning: "Bravo",
-     audio: {file: el.mp3, kind: voice, by: Melina, source: macOS say, licence: "Apple system voice, personal use"}}
-  - {text: "Mantap!", say: "MAHN-tahp", language: Indonesian, lang: id, meaning: "Solid!",
-     audio: {file: id.mp3, kind: voice, by: Damayanti, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "Bra jobbat!", say: "brah YOB-baht", language: Swedish, lang: sv, meaning: "Good job"}
+  - {text: "عاش يا وحش", say: "aash yah wahsh", language: "Arabic (Egypt)", lang: ar-EG, meaning: "Well done, beast!", note: "Egyptian slang between men"}
+  - {text: "Μπράβο!", say: "BRAH-voh", language: Greek, lang: el, meaning: "Bravo"}
+  - {text: "Mantap!", say: "MAHN-tahp", language: Indonesian, lang: id, meaning: "Solid!"}
   - {text: "Da iawn!", say: "dah yown", language: Welsh, lang: cy, meaning: "Very good"}
   - {text: "ጎበዝ", say: "go-BEZ", language: Amharic, lang: am, meaning: "Good job!"}
-  - {text: "Szép munka!", say: "SAYP MOON-kah", language: Hungarian, lang: hu, meaning: "Nice work",
-     audio: {file: hu.mp3, kind: voice, by: Tünde, source: macOS say, licence: "Apple system voice, personal use"}}
+  - {text: "Szép munka!", say: "SAYP MOON-kah", language: Hungarian, lang: hu, meaning: "Nice work"}
   - {text: "Math fhèin!", say: "mah HAYN", language: Scottish Gaelic, lang: gd, meaning: "Excellent!"}
   - {text: "Hyvä!", say: "HEW-va", language: Finnish, lang: fi, meaning: "Good!", note: "a Finnish sports cheer",
      audio: {file: fi.mp3, kind: human, by: Seqv, source: "https://commons.wikimedia.org/wiki/File:LL-Q1412_(fin)-Seqv-hyvä.wav", licence: CC0}}
